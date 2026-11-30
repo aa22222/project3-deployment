@@ -11,9 +11,19 @@ test('manager menu renders and validates persisted edits', async t => {
     const queries = [];
     let failure;
     let missing = false;
+    let deleted = false;
     t.mock.method(pool, 'query', async (sql, values) => {
         queries.push({ sql, values });
         if (failure) throw failure;
+        if (sql.includes('FROM inventory_item')) {
+            return { rows: [{ inventory_item_id: 5, item_name: 'Tea leaves', unit: 'oz' }] };
+        }
+        if (sql.startsWith('UPDATE menu_item SET deleted_at')) {
+            assert.match(sql, /section_id = NULL[\s\S]*deleted_at IS NULL/);
+            if (deleted || values[0] !== item.menu_item_id) return { rowCount: 0 };
+            deleted = true;
+            return { rowCount: 1 };
+        }
         if (sql.startsWith('UPDATE menu_item')) {
             if (missing) return { rows: [] };
             if (values[4] !== null && !sections.has(values[4])) {
@@ -47,7 +57,7 @@ test('manager menu renders and validates persisted edits', async t => {
             section_name: section.name,
             section_description: section.description,
             display_order: section.display_order,
-            ...(section.section_id === item.section_id ? item : { menu_item_id: null })
+            ...(!deleted && section.section_id === item.section_id ? item : { menu_item_id: null })
         })) };
     });
     t.mock.method(console, 'error', () => {});
@@ -73,6 +83,9 @@ test('manager menu renders and validates persisted edits', async t => {
     assert.match(pageHtml, /name="isSeasonal" type="checkbox"/);
     assert.match(pageHtml, /id="menu-section-editor"/);
     assert.match(pageHtml, /name="sectionId" data-saved-section="1"/);
+    assert.match(pageHtml, /<dialog id="add-item-dialog" aria-labelledby="add-item-title">/);
+    assert.match(pageHtml, /<option value="5">Tea leaves \(oz\)<\/option>/);
+    assert.match(pageHtml, /data-delete-menu-item aria-label="Delete Milk &lt;Tea&gt;"/);
     const queryCount = queries.length;
     for (const body of [
         { name: ' ', price: 4, isSeasonal: false },
@@ -133,4 +146,12 @@ test('manager menu renders and validates persisted edits', async t => {
     const failedPage = await fetch(`${base}/manager/menu`);
     assert.equal(failedPage.status, 500);
     assert.match(await failedPage.text(), /Could not load the menu/);
+
+    failure = undefined;
+    const remove = id => fetch(`${base}/api/menu/${id}`, { method: 'DELETE' });
+    assert.equal((await remove('bad')).status, 400);
+    assert.equal((await remove(7)).status, 204);
+    assert.equal((await remove(7)).status, 404);
+    const updatedMenu = await (await fetch(`${base}/manager/menu`)).text();
+    assert.doesNotMatch(updatedMenu, /data-id="7"/);
 });

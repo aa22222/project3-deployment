@@ -7,7 +7,7 @@ test('mobile and kiosk render the complete PostgreSQL menu with saved sections, 
     try {
         const { rows } = await pool.query(
             'SELECT i.menu_item_id, i.current_price, i.section_id FROM menu_item i ' +
-            'JOIN menu_section s USING (section_id) ORDER BY s.display_order, s.section_id, i.item_name'
+            'JOIN menu_section s USING (section_id) WHERE i.deleted_at IS NULL ORDER BY s.display_order, s.section_id, i.item_name'
         );
         const expectedSections = [...new Set(rows.map(row => row.section_id))];
         await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });

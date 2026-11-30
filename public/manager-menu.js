@@ -5,8 +5,9 @@ function filterMenu() {
     menuRows.forEach(row => {
         row.hidden = !row.elements.name.value.toLowerCase().includes(search);
     });
-    if (menuRows.length) {
-        document.getElementById('manager-menu-message').textContent = menuRows.some(row => !row.hidden) ? '' : 'No matching menu items.';
+    if (document.getElementById('add-menu-item')) {
+        document.getElementById('manager-menu-message').textContent = !menuRows.length ? 'No menu items found.' :
+            menuRows.some(row => !row.hidden) ? '' : 'No matching menu items.';
     }
 }
 menuSearch.addEventListener('input', filterMenu);
@@ -30,8 +31,13 @@ function selectSavedSection(select, sectionId) {
     select.value = saved;
 }
 
-menuRows.forEach(row => {
+function initializeMenuRow(row) {
     const feedback = row.querySelector('.menu-edit-feedback');
+    const remove = row.querySelector('[data-delete-menu-item]');
+    const controls = [...row.querySelectorAll('input, select, button')];
+    const setPending = pending => controls.forEach(control => { control.disabled = pending; });
+    const updateDeleteLabel = () => remove.setAttribute('aria-label', `Delete ${row.elements.name.defaultValue}`);
+    updateDeleteLabel();
     row.addEventListener('input', () => { feedback.textContent = 'Unsaved changes'; });
     row.addEventListener('reset', () => { feedback.textContent = ''; });
     row.addEventListener('submit', async event => {
@@ -47,8 +53,7 @@ menuRows.forEach(row => {
         }
         const submit = row.querySelector('[type="submit"]');
         if (submit.disabled) return;
-        const controls = [...row.querySelectorAll('input, select, button')];
-        controls.forEach(control => { control.disabled = true; });
+        setPending(true);
         feedback.textContent = 'Saving...';
         try {
             const item = await requestMenuChange(`/api/menu/${row.dataset.id}`, 'PATCH', {
@@ -61,14 +66,39 @@ menuRows.forEach(row => {
             price.value = price.defaultValue = Number(item.current_price).toFixed(2);
             isSeasonal.checked = isSeasonal.defaultChecked = item.is_seasonal;
             selectSavedSection(section, item.section_id);
+            updateDeleteLabel();
             feedback.textContent = 'Saved';
         } catch (error) {
             feedback.textContent = error.message;
         } finally {
-            controls.forEach(control => { control.disabled = false; });
+            setPending(false);
         }
     });
-});
+    remove.addEventListener('click', async () => {
+        const name = row.elements.name.defaultValue;
+        if (remove.disabled || !window.confirm(`Delete “${name}” from the menu? Past orders will still include it.`)) return;
+        setPending(true);
+        feedback.textContent = 'Deleting…';
+        try {
+            await requestMenuChange(`/api/menu/${row.dataset.id}`, 'DELETE');
+            const restoreFocus = document.activeElement === document.body || row.contains(document.activeElement);
+            menuRows.splice(menuRows.indexOf(row), 1);
+            row.remove();
+            document.getElementById('manager-menu-count').textContent = menuRows.length;
+            filterMenu();
+            document.getElementById('menu-item-status').textContent = `Deleted ${name}.`;
+            if (restoreFocus) menuSearch.focus();
+        } catch (error) {
+            feedback.textContent = error.message;
+        } finally {
+            if (row.isConnected) {
+                setPending(false);
+                if (document.activeElement === document.body) remove.focus();
+            }
+        }
+    });
+}
+menuRows.forEach(initializeMenuRow);
 
 function initializeSectionEditor(form) {
     const { section: picker, name, description, displayOrder } = form.elements;
@@ -108,6 +138,7 @@ function initializeSectionEditor(form) {
                 row.querySelector('.menu-edit-feedback').textContent = 'The selected section was deleted. Choose another section.';
             }
         }
+        updateAddItemSections(sorted);
         showSection();
     }
 
@@ -167,3 +198,139 @@ function initializeSectionEditor(form) {
 
 const sectionEditor = document.getElementById('menu-section-editor');
 if (sectionEditor) initializeSectionEditor(sectionEditor);
+
+const addItemButton = document.getElementById('add-menu-item');
+const addItemDialog = document.getElementById('add-item-dialog');
+const addItemForm = document.getElementById('add-item-form');
+const ingredientTemplate = document.getElementById('add-item-ingredient-template');
+const addItemSection = addItemForm?.elements.sectionId;
+const canChooseIngredients = Boolean(ingredientTemplate?.content.querySelector('option[value]:not([value=""])'));
+
+function updateAddItemSections(sections) {
+    if (!addItemSection) return;
+    const previous = addItemSection.value;
+    addItemSection.replaceChildren(new Option('Choose a section', ''),
+        ...sections.map(section => new Option(section.name, section.section_id)));
+    addItemSection.value = sections.some(section => String(section.section_id) === previous) ? previous : '';
+    addItemButton.disabled = !sections.length || !canChooseIngredients;
+    document.getElementById('add-item-availability').textContent = !canChooseIngredients
+        ? 'Add inventory before creating a menu item.'
+        : sections.length ? '' : 'Add a section before creating a menu item.';
+}
+
+function insertCreatedItem(item) {
+    const row = document.getElementById('new-menu-row-template').content.firstElementChild.cloneNode(true);
+    row.dataset.id = item.menu_item_id;
+    const { name, price, sectionId, isSeasonal } = row.elements;
+    name.value = name.defaultValue = item.item_name;
+    price.value = price.defaultValue = Number(item.current_price).toFixed(2);
+    isSeasonal.checked = isSeasonal.defaultChecked = item.is_seasonal;
+    sectionId.replaceChildren(...[...addItemSection.options].filter(option => option.value)
+        .map(option => new Option(option.textContent, option.value)));
+    selectSavedSection(sectionId, item.section_id);
+    initializeMenuRow(row);
+    const nextIndex = menuRows.findIndex(existing => existing.elements.name.defaultValue.localeCompare(item.item_name) > 0);
+    const position = nextIndex < 0 ? menuRows.length : nextIndex;
+    document.getElementById('manager-menu-list').insertBefore(row, menuRows[position] || null);
+    menuRows.splice(position, 0, row);
+    document.getElementById('manager-menu-count').textContent = menuRows.length;
+    if (!item.item_name.toLowerCase().includes(menuSearch.value.trim().toLowerCase())) menuSearch.value = '';
+    filterMenu();
+    document.getElementById('menu-item-status').textContent = `Added ${item.item_name}.`;
+}
+
+function initializeAddItemDialog() {
+    const ingredients = document.getElementById('add-item-ingredients');
+    const addIngredient = document.getElementById('add-recipe-ingredient');
+    const fields = document.getElementById('add-item-fields');
+    const error = document.getElementById('add-item-error');
+    const save = addItemForm.querySelector('[type="submit"]');
+    const cancel = document.getElementById('cancel-add-item');
+    let pending = false;
+
+    function syncRemoveButtons() {
+        const buttons = ingredients.querySelectorAll('[data-remove-ingredient]');
+        for (const button of buttons) button.hidden = buttons.length === 1;
+    }
+    function appendIngredient() {
+        const row = ingredientTemplate.content.firstElementChild.cloneNode(true);
+        ingredients.append(row);
+        syncRemoveButtons();
+        return row.querySelector('[data-inventory-id]');
+    }
+
+    addIngredient.addEventListener('click', () => appendIngredient().focus());
+    ingredients.addEventListener('click', event => {
+        const button = event.target.closest('[data-remove-ingredient]');
+        if (!button || ingredients.childElementCount < 2 || pending) return;
+        const row = button.closest('.add-item-ingredient');
+        const sibling = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        syncRemoveButtons();
+        error.textContent = '';
+        sibling.querySelector('[data-inventory-id]').focus();
+    });
+    addItemButton.addEventListener('click', () => {
+        addItemForm.reset();
+        ingredients.replaceChildren();
+        appendIngredient();
+        error.textContent = '';
+        addItemDialog.showModal();
+    });
+    addItemDialog.addEventListener('close', () => (addItemButton.disabled ? menuSearch : addItemButton).focus());
+    addItemDialog.addEventListener('cancel', event => {
+        if (pending) event.preventDefault();
+    });
+    cancel.addEventListener('click', () => {
+        if (!pending) addItemDialog.close();
+    });
+    addItemForm.addEventListener('input', () => { error.textContent = ''; });
+    addItemForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (pending) return;
+        const { name, price, sectionId, isSeasonal } = addItemForm.elements;
+        if (!name.value.trim()) {
+            error.textContent = 'Enter an item name.';
+            name.focus();
+            return;
+        }
+        const recipe = [];
+        const selected = new Set();
+        for (const row of ingredients.children) {
+            const select = row.querySelector('[data-inventory-id]');
+            const inventoryItemId = Number(select.value);
+            if (selected.has(inventoryItemId)) {
+                error.textContent = 'Choose each inventory ingredient only once.';
+                select.focus();
+                return;
+            }
+            selected.add(inventoryItemId);
+            recipe.push({ inventoryItemId, quantity: row.querySelector('[data-inventory-quantity]').valueAsNumber });
+        }
+        const body = {
+            name: name.value.trim(), price: price.valueAsNumber, sectionId: Number(sectionId.value),
+            isSeasonal: isSeasonal.checked, ingredients: recipe
+        };
+        pending = true;
+        save.focus();
+        fields.disabled = true;
+        save.setAttribute('aria-disabled', 'true');
+        cancel.setAttribute('aria-disabled', 'true');
+        save.textContent = 'Saving…';
+        error.textContent = '';
+        try {
+            const item = await requestMenuChange('/api/menu', 'POST', body);
+            insertCreatedItem(item);
+            addItemDialog.close();
+        } catch (failure) {
+            error.textContent = failure.message;
+        } finally {
+            pending = false;
+            fields.disabled = false;
+            save.removeAttribute('aria-disabled');
+            cancel.removeAttribute('aria-disabled');
+            save.textContent = 'Save item';
+        }
+    });
+}
+if (addItemDialog) initializeAddItemDialog();

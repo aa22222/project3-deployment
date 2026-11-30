@@ -48,6 +48,14 @@ Managers can open **Menu** in the manager portal (`/manager/menu`) to edit item
 names, prices, seasonal status, and section assignments. Save each item
 separately. Reset restores its last saved values.
 
+Choose **Add item** to create a product with its price, section, seasonal
+status, and inventory recipe. Recipe quantities use the units shown next to
+each ingredient and are deducted per item sold.
+
+Use **Delete** on an item and confirm to remove it from the menu. Past orders
+keep the item. If the item was in an open cart, the customer must remove it
+before submitting that order.
+
 Use **Menu sections** to add a section or edit its name, description, and display
 order. Sections can be deleted once their items are moved elsewhere. Changes
 appear on cashier, kiosk, and mobile when those pages are next loaded. Empty

@@ -1357,7 +1357,7 @@ aside {
 }
 .menu-edit-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(7rem, .45fr) minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(7rem, .45fr) minmax(0, 1fr) auto auto auto auto;
   align-items: end;
   gap: 12px;
   padding: 18px 0;
@@ -1407,6 +1407,11 @@ aside {
   color: var(--green-dark);
   background: var(--surface);
 }
+.menu-edit-row .menu-delete {
+  color: var(--error);
+  background: var(--surface);
+  border-color: var(--error);
+}
 .menu-edit-row button:disabled {
   opacity: 0.6;
   cursor: wait;
@@ -1419,6 +1424,72 @@ aside {
 .menu-edit-feedback:empty {
   display: none;
 }
+.menu-overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.menu-overview-actions p { margin: 0; }
+#add-item-availability:empty, #menu-item-status:empty, #add-item-error:empty { margin: 0; }
+#add-menu-item,
+#add-item-dialog button {
+  padding: .5em .8em;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+}
+#add-menu-item:not(:disabled),
+#add-item-dialog button[type="submit"] {
+  color: white;
+  background: var(--green-dark);
+  border-color: var(--green-dark);
+}
+#add-menu-item:disabled, #add-item-dialog button[aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+#add-item-dialog {
+  width: min(36rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(12px, 4vw, 24px);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+#add-item-dialog::backdrop { background: rgb(20 35 26 / 55%); }
+.add-item-fields,
+.add-item-ingredient {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .6rem 1rem;
+}
+.add-item-fields, .add-item-recipe { min-width: 0; margin: 0; }
+.add-item-fields { border: 0; padding: 0; }
+.add-item-recipe {
+  grid-column: 1 / -1;
+  border: 1px solid var(--control-border);
+  padding: .65rem;
+}
+.add-item-recipe p { margin: 0 0 .65rem; }
+.add-item-ingredient {
+  align-items: end;
+  margin-bottom: .65rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid var(--border);
+}
+#add-item-dialog :is(select, input:not([type="checkbox"])) {
+  display: block;
+  width: 100%;
+  padding: .35em .6em;
+  margin-top: .25em;
+  border-radius: 4px;
+}
+#add-item-dialog .editor-actions { margin-top: 1rem; }
+#add-item-error { color: var(--error); }
 .menu-section-editor {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(8rem, .5fr);
   padding-bottom: 0;

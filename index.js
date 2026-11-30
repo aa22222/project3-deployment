@@ -58,7 +58,7 @@ async function loadMenu() {
     const { rows } = await pool.query(
         'SELECT s.section_id, s.name AS section_name, s.description AS section_description, s.display_order, ' +
         'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal ' +
-        'FROM menu_section s LEFT JOIN menu_item i USING (section_id) ' +
+        'FROM menu_section s LEFT JOIN menu_item i ON i.section_id = s.section_id AND i.deleted_at IS NULL ' +
         'ORDER BY i.item_name, s.section_id'
     );
     const sections = new Map();
@@ -118,14 +118,79 @@ app.get('/manager', async (req, res) => {
 app.get('/manager/menu', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-        res.render('manager-menu', { ...await loadMenu(), error: '' });
+        const [menu, inventory] = await Promise.all([
+            loadMenu(),
+            pool.query('SELECT inventory_item_id, item_name, unit FROM inventory_item ORDER BY item_name')
+        ]);
+        res.render('manager-menu', { ...menu, inventoryItems: inventory.rows, error: '' });
     } catch (error) {
         console.error('Could not load manager menu:', error);
-        res.status(500).render('manager-menu', { menuItems: [], menuSections: [], error: 'Could not load the menu. Please refresh to try again.' });
+        res.status(500).render('manager-menu', { menuItems: [], menuSections: [], inventoryItems: [], error: 'Could not load the menu. Please refresh to try again.' });
     }
 });
 
 const isPositiveSqlInteger = value => Number.isInteger(value) && value > 0 && value <= 2147483647;
+const menuItemFields = 'menu_item_id, item_name, current_price, is_seasonal, section_id';
+const validMenuItemDetails = (name, price, isSeasonal) =>
+    name.length > 0 && name.length <= 200 && typeof price === 'number' && price >= 0 &&
+    price <= 999999.99 && /^\d+(\.\d{1,2})?$/.test(String(price)) && typeof isSeasonal === 'boolean';
+const menuItemDetailsError = 'Enter a name of 1–200 characters, a valid price, and whether the item is seasonal.';
+
+app.post('/api/menu', async (req, res) => {
+    const { name, price, isSeasonal, sectionId, ingredients } = req.body || {};
+    const itemName = typeof name === 'string' ? name.trim() : '';
+    if (!validMenuItemDetails(itemName, price, isSeasonal)) {
+        return res.status(400).json({ error: menuItemDetailsError });
+    }
+    if (!isPositiveSqlInteger(sectionId)) return res.status(400).json({ error: 'Choose a valid section.' });
+    if (!Array.isArray(ingredients) || !ingredients.length || ingredients.some(ingredient =>
+        !isPositiveSqlInteger(ingredient?.inventoryItemId) || typeof ingredient.quantity !== 'number' ||
+        ingredient.quantity <= 0 || ingredient.quantity > 99999999.9999 ||
+        !/^\d+(\.\d{1,4})?$/.test(String(ingredient.quantity)))) {
+        return res.status(400).json({ error: 'Choose at least one inventory ingredient and enter a positive quantity with up to four decimal places for each.' });
+    }
+    const inventoryIds = ingredients.map(ingredient => ingredient.inventoryItemId);
+    if (new Set(inventoryIds).size !== inventoryIds.length) {
+        return res.status(400).json({ error: 'Choose each inventory ingredient only once.' });
+    }
+
+    let client;
+    let savingRecipe = false;
+    try {
+        client = await pool.connect();
+        await client.query('BEGIN');
+        // Serialize writers while allocating an ID for the existing integer primary key.
+        await client.query('LOCK TABLE menu_item IN SHARE ROW EXCLUSIVE MODE');
+        const { rows: [item] } = await client.query(
+            'INSERT INTO menu_item (menu_item_id, item_name, current_price, is_seasonal, section_id) ' +
+            'SELECT GREATEST(COALESCE(MAX(menu_item_id), 0), 0) + 1, $1, $2, $3, $4 FROM menu_item ' +
+            `RETURNING ${menuItemFields}`,
+            [itemName, price, isSeasonal, sectionId]
+        );
+        savingRecipe = true;
+        await client.query(
+            'INSERT INTO menu_item_ingredient (menu_item_id, inventory_item_id, quantity_required) ' +
+            'SELECT $1, inventory_item_id, quantity FROM unnest($2::integer[], $3::numeric[]) AS recipe(inventory_item_id, quantity)',
+            [item.menu_item_id, inventoryIds, ingredients.map(ingredient => ingredient.quantity)]
+        );
+        await client.query('COMMIT');
+        return res.status(201).json(item);
+    } catch (error) {
+        if (client) await client.query('ROLLBACK').catch(() => {});
+        if (error.code === '23505' && error.constraint !== 'menu_item_pkey' && !savingRecipe) {
+            return res.status(409).json({ error: 'A menu item with that name already exists. Choose another name.' });
+        }
+        if (error.code === '23503') {
+            return res.status(400).json({ error: savingRecipe
+                ? 'An inventory ingredient is no longer available. Refresh the menu and choose again.'
+                : 'That section is no longer available. Refresh the menu and choose another section.' });
+        }
+        console.error('Could not add menu item:', error);
+        return res.status(500).json({ error: 'Could not add the menu item. Please try again.' });
+    } finally {
+        if (client) client.release();
+    }
+});
 
 async function saveMenuSection(req, res) {
     const id = req.params.id === undefined ? null : Number(req.params.id);
@@ -172,10 +237,8 @@ app.patch('/api/menu/:id', async (req, res) => {
     const price = req.body?.price;
     const isSeasonal = req.body?.isSeasonal;
     const sectionId = req.body?.sectionId;
-    if (!isPositiveSqlInteger(id) || !name || name.length > 200 ||
-        typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > 999999.99 ||
-        !/^\d+(\.\d{1,2})?$/.test(String(price)) || typeof isSeasonal !== 'boolean') {
-        return res.status(400).json({ error: 'Enter a name of 1–200 characters, a valid price, and whether the item is seasonal.' });
+    if (!isPositiveSqlInteger(id) || !validMenuItemDetails(name, price, isSeasonal)) {
+        return res.status(400).json({ error: menuItemDetailsError });
     }
     if (sectionId !== undefined && !isPositiveSqlInteger(sectionId)) {
         return res.status(400).json({ error: 'Choose a valid section.' });
@@ -183,7 +246,7 @@ app.patch('/api/menu/:id', async (req, res) => {
     try {
         const item = (await pool.query(
             'UPDATE menu_item SET item_name = $1, current_price = $2, is_seasonal = $3, section_id = COALESCE($5, section_id) ' +
-            'WHERE menu_item_id = $4 RETURNING menu_item_id, item_name, current_price, is_seasonal, section_id',
+            `WHERE menu_item_id = $4 AND deleted_at IS NULL RETURNING ${menuItemFields}`,
             [name, price, isSeasonal, id, sectionId ?? null]
         )).rows[0];
         if (!item) return res.status(404).json({ error: 'Menu item not found. Refresh the page.' });
@@ -195,6 +258,21 @@ app.patch('/api/menu/:id', async (req, res) => {
         }
         console.error('Could not update menu item:', error);
         res.status(500).json({ error: 'Could not save the menu item. Please try again.' });
+    }
+});
+app.delete('/api/menu/:id', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!isPositiveSqlInteger(id)) return res.status(400).json({ error: 'Choose a valid menu item.' });
+    try {
+        const { rowCount } = await pool.query(
+            'UPDATE menu_item SET deleted_at = CURRENT_TIMESTAMP, section_id = NULL WHERE menu_item_id = $1 AND deleted_at IS NULL',
+            [id]
+        );
+        if (!rowCount) return res.status(404).json({ error: 'Menu item no longer available. Refresh the menu.' });
+        return res.status(204).end();
+    } catch (error) {
+        console.error('Could not delete menu item:', error);
+        return res.status(500).json({ error: 'Could not delete the menu item. Please try again.' });
     }
 });
 app.get('/manager/payroll', async (req, res) => {
@@ -282,7 +360,8 @@ app.post('/orders', async (req, res) => {
         await client.query('LOCK TABLE inventory_item IN ROW EXCLUSIVE MODE');
 
         const menuResult = await client.query(
-            'SELECT menu_item_id, item_name, current_price FROM menu_item WHERE menu_item_id = ANY($1::int[])',
+            'SELECT menu_item_id, item_name, current_price FROM menu_item ' +
+            'WHERE menu_item_id = ANY($1::int[]) AND deleted_at IS NULL FOR SHARE',
             [submittedItems.map(item => Number(item.menuItemId))]
         );
         const menuById = new Map(menuResult.rows.map(item => [Number(item.menu_item_id), item]));
@@ -291,8 +370,11 @@ app.post('/orders', async (req, res) => {
             const quantity = Number(item.quantity);
             const customizations = Array.isArray(item.customizations) ? item.customizations : [];
             const menuItem = menuById.get(menuItemId);
-            const allowedCustomizations = new Set(getAvailableCustomizations(menuItem?.item_name));
-            if (!menuItem || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
+            if (!menuItem) {
+                throw Object.assign(new Error('An item is no longer available. Remove it from your order and try again.'), { status: 400 });
+            }
+            const allowedCustomizations = new Set(getAvailableCustomizations(menuItem.item_name));
+            if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
                 customizations.some(value => !allowedCustomizations.has(value)) ||
                 new Set(customizations).size !== customizations.length ||
                 (customizations.includes('Less ice') && customizations.includes('More ice'))) {
@@ -429,6 +511,7 @@ async function startServer() {
     const schema = fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8');
     await pool.query(schema);
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-sections.sql'), 'utf8'));
+    await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-item-deletion.sql'), 'utf8'));
     app.listen(port, () => {
         console.log(`Example app listening at http://localhost:${port}`);
     });
