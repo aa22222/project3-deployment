@@ -14,7 +14,9 @@
         <div class="kitchen-heading">
             <h2>Orders</h2>
         </div>
-        <p class="kitchen-message" id="queue-message" role="status" aria-live="polite">Loading orders…</p>
+        <p class="kitchen-message" id="queue-message">Loading orders…</p>
+        <p id="queue-status" role="status" aria-atomic="true"></p>
+        <p id="queue-error" role="alert"></p>
         <p>Drag tickets between columns, or use their status buttons.</p>
         <section class="order-grid" id="order-grid" aria-label="Kitchen orders">
             <% ['New', 'Preparing', 'Ready'].forEach(status => { %>
@@ -25,12 +27,24 @@
             <% }); %>
         </section>
     </main>
+    <dialog id="kitchen-done" aria-labelledby="done-title">
+        <h2 id="done-title">Mark order done</h2>
+        <p>Remove this order from the active kitchen queue?</p>
+        <div class="editor-actions">
+            <button id="cancel-done" type="button" autofocus>Cancel</button>
+            <button id="confirm-done" type="button">Mark done</button>
+        </div>
+    </dialog>
     <script>
         const orderGrid = document.getElementById('order-grid');
         const message = document.getElementById('queue-message');
+        const statusMessage = document.getElementById('queue-status');
+        const errorMessage = document.getElementById('queue-error');
+        const doneDialog = document.getElementById('kitchen-done');
+        let doneOrderId;
         let orders = [];
         const stages = ['New', 'Preparing', 'Ready'];
-        let saving = false, dragging = false, loaded = false, revision = 0;
+        let saving = false, dragging = false, loaded = false, polling = false, revision = 0;
 
         const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
         const money = value => '$' + Number(value || 0).toFixed(2);
@@ -46,7 +60,18 @@
             });
         }
 
+        function restoreTicketFocus({ id, status, column }) {
+            const ticket = orderGrid.querySelector(`article[data-id="${id}"]`);
+            const target = (ticket && (ticket.querySelector(`[data-status="${status}"]`) || ticket.querySelector('button')))
+                || orderGrid.querySelector(`[data-column="${column}"] h3`);
+            target?.focus();
+        }
+
         function renderOrders() {
+            const active = document.activeElement;
+            const focus = active.matches('.kitchen-action') ? {
+                id: active.dataset.id, status: active.dataset.status, column: active.closest('[data-column]').dataset.column
+            } : null;
             const visibleOrders = orders
                 .filter(order => order.status !== 'Done' && order.status !== 'Cancelled')
                 .sort((a, b) => new Date(a.orderTime) - new Date(b.orderTime));
@@ -63,7 +88,10 @@
                         </li>`).join('');
                     const stage = stages.indexOf(order.status);
                     const actions = [stage > 0 ? stages[stage - 1] : null, stages[stage + 1] || 'Done']
-                        .filter(Boolean).map(status => `<button class="kitchen-action" data-status="${status}" data-id="${order.orderId}" type="button" aria-label="Move order ${order.orderId} to ${status}">${status === 'Done' ? 'Mark done' : status}</button>`).join('');
+                        .filter(Boolean).map(status => {
+                            const label = status === 'Done' ? `Mark done for order ${order.orderId}` : `${status} for order ${order.orderId}`;
+                            return `<button class="kitchen-action" data-status="${status}" data-id="${order.orderId}" type="button" aria-label="${label}">${status === 'Done' ? 'Mark done' : status}</button>`;
+                        }).join('');
                     const orderedAt = new Date(order.orderTime).getTime();
                     return `<article class="panel kitchen-order-card" draggable="true" data-id="${order.orderId}">
                         <div class="kitchen-order-heading"><div><strong class="kitchen-order-number">Order #${order.orderId}</strong><span class="kitchen-order-time">${timeLabel(order.orderTime)}</span><span class="kitchen-order-age" data-ordered-at="${orderedAt}">${ageLabel(orderedAt)}</span></div></div>
@@ -73,10 +101,12 @@
                     </article>`;
                 }).join('') || '<p class="column-empty">No orders</p>';
             });
+            if (focus) restoreTicketFocus(focus);
         }
 
         async function loadOrders() {
-            if (saving || dragging) return;
+            if (saving || dragging || polling) return;
+            polling = true;
             const currentRevision = revision;
             try {
                 const response = await fetch('/api/kitchen/orders');
@@ -88,19 +118,33 @@
                     renderOrders();
                     loaded = true;
                 }
-            } catch (error) {
+                if (message.dataset.failed) {
+                    delete message.dataset.failed;
+                    message.hidden = orders.length > 0;
+                    message.textContent = 'No orders yet.';
+                }
+            } catch {
+                if (saving || dragging || currentRevision !== revision) return;
                 message.hidden = false;
-                message.textContent = error.message;
+                message.dataset.failed = 'true';
+                message.textContent = 'Could not refresh orders. The kitchen display will try again.';
+            } finally {
+                polling = false;
             }
         }
 
         async function updateStatus(orderId, status) {
             const order = orders.find(item => item.orderId === orderId);
-            if (saving || !order || order.status === status) return;
-            const restoreFocus = document.activeElement.matches('.kitchen-action');
+            if (saving) return;
+            if (!order || order.status === status) {
+                errorMessage.textContent = `Order #${orderId} has already changed. Check the current queue.`;
+                return;
+            }
             saving = true;
             revision++;
-            orderGrid.querySelectorAll('button').forEach(button => button.disabled = true);
+            errorMessage.textContent = '';
+            statusMessage.textContent = `Updating order #${orderId}…`;
+            orderGrid.querySelectorAll('button').forEach(button => button.setAttribute('aria-disabled', 'true'));
             try {
                 const response = await fetch(`/api/kitchen/orders/${orderId}/status`, {
                     method: 'PATCH', headers: {'Content-Type': 'application/json'},
@@ -113,19 +157,39 @@
                     orders = orders.filter(item => item.orderId !== orderId);
                 }
                 renderOrders();
-                if (restoreFocus) (orderGrid.querySelector(`article[data-id="${orderId}"] button`) || orderGrid.querySelector('[data-column="Ready"] h3')).focus();
-            } catch (error) {
-                message.hidden = false;
-                message.textContent = error.message;
+                statusMessage.textContent = `Order #${orderId} moved to ${result.status}.`;
+            } catch {
+                statusMessage.textContent = '';
+                errorMessage.textContent = `Could not move order #${orderId}. Try its status button again.`;
             } finally {
                 saving = false;
-                orderGrid.querySelectorAll('button').forEach(button => button.disabled = false);
+                orderGrid.querySelectorAll('button').forEach(button => button.removeAttribute('aria-disabled'));
             }
         }
 
         orderGrid.addEventListener('click', event => {
             const button = event.target.closest('[data-status]');
-            if (button) updateStatus(Number(button.dataset.id), button.dataset.status);
+            if (!button || saving) return;
+            if (button.dataset.status === 'Done') {
+                doneOrderId = Number(button.dataset.id);
+                document.getElementById('done-title').textContent = `Mark order #${doneOrderId} done?`;
+                doneDialog.showModal();
+            } else {
+                updateStatus(Number(button.dataset.id), button.dataset.status);
+            }
+        });
+        function closeDoneDialog() {
+            doneDialog.close();
+            restoreTicketFocus({ id: doneOrderId, status: 'Done', column: 'Ready' });
+        }
+        doneDialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeDoneDialog();
+        });
+        document.getElementById('cancel-done').addEventListener('click', closeDoneDialog);
+        document.getElementById('confirm-done').addEventListener('click', () => {
+            closeDoneDialog();
+            updateStatus(doneOrderId, 'Done');
         });
         orderGrid.addEventListener('dragstart', event => {
             const card = event.target.closest('article[data-id]');

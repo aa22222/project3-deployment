@@ -27,8 +27,9 @@
             <% if (error) { %><p class="payroll-message payroll-error" role="alert"><%= error %></p>
             <% } else if (!employees.length || !columns.length) { %><p class="payroll-empty" role="status">No employee records yet. Add employee records to the employee table to see payroll here.</p>
             <% } else { %>
-            <div class="payroll-table-wrap">
+            <div class="payroll-table-wrap" role="region" aria-labelledby="payroll-caption">
                 <table class="payroll-table">
+                    <caption id="payroll-caption">Employee hours and compensation</caption>
                     <thead><tr><% columns.forEach(column => { %><th scope="col"><%= column.replace(/_/g, ' ') %></th><% }); %></tr></thead>
                     <tbody><% employees.forEach(employee => { %><tr><% columns.forEach(column => { %><td><%= employee[column] == null ? '—' : employee[column] %></td><% }); %></tr><% }); %></tbody>
                 </table>
@@ -36,6 +37,17 @@
             <% } %>
         </section>
     </main>
+    <script>
+        const tableRegion = document.querySelector('.payroll-table-wrap');
+        if (tableRegion) {
+            const observer = new ResizeObserver(() => {
+                if (tableRegion.scrollWidth > tableRegion.clientWidth) tableRegion.tabIndex = 0;
+                else tableRegion.removeAttribute('tabindex');
+            });
+            observer.observe(tableRegion);
+            observer.observe(tableRegion.querySelector('table'));
+        }
+    </script>
     <%- include('partials/assistant') %>
 </body>
 </html>

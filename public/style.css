@@ -2234,6 +2234,23 @@ dialog .display-preferences { padding-inline: 0; }
   font-size: 1rem;
 }
 #cart-error { color: var(--error); }
+.manager-panel .inventory-error, #queue-error { color: var(--error); }
+.inventory-row [aria-disabled="true"], .kitchen-action[aria-disabled="true"] { cursor: wait; }
+#kitchen-done {
+  width: min(28rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+}
+#kitchen-done::backdrop { background: rgb(20 35 26 / 55%); }
+.payroll-table caption {
+  padding: .5rem;
+  text-align: left;
+  color: var(--ink);
+}
 .line-actions, .receipt-actions, .total { flex-wrap: wrap; }
 .manager-panel-heading { flex-wrap: wrap; }
 .order-page fieldset, .order-page main > *, .kitchen-column, .manager-panel { min-width: 0; }
