@@ -1,4 +1,5 @@
-<div class="display-preferences" role="group" aria-label="Display preferences">
+<% const includesLanguage = typeof showLanguage !== 'undefined' && showLanguage; %>
+<div class="display-preferences<%= includesLanguage ? ' order-preferences' : '' %>" role="group" aria-label="<%= includesLanguage ? 'Display and language preferences' : 'Display preferences' %>">
     <label>Text size
         <select data-text-scale>
             <option value="100">100%</option>
@@ -10,4 +11,14 @@
     <label class="display-contrast"><input type="checkbox" data-display-contrast> High contrast</label>
     <button type="button" data-display-reset>Reset display</button>
     <p class="sr-only" data-display-status role="status" aria-live="polite" aria-atomic="true"></p>
+    <% if (includesLanguage) { %>
+    <div id="language-tools" class="language-tools" translate="no">
+        <label for="page-language">Language / Idioma</label>
+        <select id="page-language">
+            <option value="en" lang="en">English</option>
+            <option value="es" lang="es">Español</option>
+        </select>
+        <span id="language-status" role="status" aria-live="polite"></span>
+    </div>
+    <% } %>
 </div>

@@ -76,10 +76,6 @@
 .weather-panel button { min-height: 44px; margin-right: 12px; padding: 8px 12px; font: inherit; color: var(--green-dark); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
 .weather-panel a { color: var(--green-dark); }
 
-.language-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 10px clamp(16px, 3vw, 32px); background: var(--surface); border-bottom: 1px solid var(--border); }
-.language-tools select { min-height: 44px; padding: 8px 12px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); border-radius: 4px; }
-#language-status { font-size: .9rem; color: var(--muted); }
-#language-status:empty { display: none; }
 
 * {
   box-sizing: border-box;
@@ -1914,30 +1910,6 @@ aside {
   color: white;
   background: var(--green-dark);
 }
-.kiosk-language-tools {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  align-items: center;
-  margin: 0;
-  padding: 10px clamp(20px, 3vw, 48px);
-  background: transparent;
-  border: 0;
-  gap: 10px 14px;
-}
-.kiosk-language-tools label {
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-.kiosk-language-tools select {
-  min-height: 48px;
-  padding: 8px 12px;
-  font: inherit;
-  color: #000;
-  background: #fff;
-  border: 2px solid #263a32;
-  border-radius: 8px;
-}
 .kiosk-page main {
   grid-template-columns: minmax(0, 1fr) var(--order-width);
   gap: 30px;
@@ -2111,7 +2083,6 @@ aside {
   outline-offset: 3px;
 }
 @media (max-width: 850px) {
-  .kiosk-language-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 18px; }
   .kiosk-category-nav { padding: 8px 18px 10px; }
   .kiosk-sticky-tools .kiosk-category-tabs { display: none; }
   .kiosk-category-disclosure { display: block; }
@@ -2192,7 +2163,6 @@ aside {
     gap: 6px;
     padding: 8px 12px 10px;
   }
-  .kiosk-language-tools { padding: 8px 12px; gap: 8px; }
   .kiosk-category-nav a {
     min-height: 44px;
     padding: 0 13px;
@@ -2240,6 +2210,27 @@ html[data-text-scale="200"] { font-size: 200%; }
   gap: .5rem 1rem;
   padding: .5rem clamp(12px, 3vw, 32px);
 }
+.order-preferences {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.language-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+#language-status {
+  flex-basis: 100%;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+#language-status:empty { display: none; }
 dialog .display-preferences { padding-inline: 0; }
 .display-preferences label {
   display: flex;
@@ -2331,7 +2322,7 @@ html[data-contrast="high"] {
 }
 html[data-contrast="high"] .kiosk-page { --kiosk-accent: var(--green-dark); }
 html[data-contrast="high"] :is(.panel, .drink, .portal-card, .receipt-paper, .kiosk-sticky-tools,
-  .kiosk-category-nav, .language-tools, .manager-overview, .payroll-table th, .payroll-table td, .kitchen-column,
+  .kiosk-category-nav, .manager-overview, .payroll-table th, .payroll-table td, .kitchen-column,
   #drink-editor fieldset, input:not([type="checkbox"], [type="radio"]), select) {
   color: var(--ink);
   background: var(--surface);
