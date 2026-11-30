@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Boba Shop POS — Kitchen</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/accessibility.js"></script>
 </head>
 <body class="kitchen-page">
-    <main class="kitchen-content">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <%- include('partials/accessibility-controls') %>
+    <main class="kitchen-content" id="main-content" tabindex="-1">
         <div class="kitchen-heading">
             <h2>Orders</h2>
         </div>

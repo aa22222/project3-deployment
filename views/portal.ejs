@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Boba Shop POS — Portal</title>
     <link rel="stylesheet" href="/style.css">
+    <script src="/accessibility.js"></script>
 </head>
 <body class="portal-page">
-    <main class="portal-main">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <%- include('partials/accessibility-controls') %>
+    <main class="portal-main" id="main-content" tabindex="-1">
         <nav class="portal-grid" aria-label="Shop areas">
             <a class="portal-card" href="/cashier">
                 <span class="portal-card-title">Cashier Screen</span>

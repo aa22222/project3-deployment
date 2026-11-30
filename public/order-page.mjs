@@ -26,19 +26,6 @@ paymentMethod.addEventListener('change', () => {
 });
 const categoryNav = document.querySelector('.kiosk-category-nav');
 const stickyTools = document.querySelector('.kiosk-sticky-tools');
-const contrastToggle = document.getElementById('contrast-toggle');
-if (contrastToggle) {
-    const contrastEnabled = document.documentElement.dataset.highContrast === 'true';
-    contrastToggle.setAttribute('aria-pressed', String(contrastEnabled));
-    contrastToggle.textContent = `High contrast: ${contrastEnabled ? 'On' : 'Off'}`;
-    contrastToggle.addEventListener('click', () => {
-        const enabled = contrastToggle.getAttribute('aria-pressed') !== 'true';
-        document.documentElement.dataset.highContrast = String(enabled);
-        contrastToggle.setAttribute('aria-pressed', String(enabled));
-        contrastToggle.textContent = `High contrast: ${enabled ? 'On' : 'Off'}`;
-        try { localStorage.setItem('kiosk-high-contrast', String(enabled)); } catch (_) {}
-    });
-}
 if (categoryNav) {
     const stickyHeightSource = stickyTools || categoryNav;
     const updateNavHeight = () => document.body.style.setProperty('--category-nav-height', `${stickyHeightSource.getBoundingClientRect().height}px`);
@@ -121,7 +108,9 @@ function updateEditor() {
     editorError.textContent = '';
 }
 
-form.addEventListener('input', updateEditor);
+form.addEventListener('input', event => {
+    if (event.target.name) updateEditor();
+});
 function closeEditor() {
     editor.close();
     (cartButton(editorFocusId) || (editorTrigger?.isConnected ? editorTrigger : search)).focus();
