@@ -78,18 +78,25 @@ test('assistant validates input, uses current menu data, grounds recommendations
     assert.ok(calls.length <= called + 2, 'local rate limiting prevents unlimited provider requests');
 });
 
-test('assistant panel is available on ordering views', async t => {
+test('only kiosk and mobile render the assistant panel and script', async t => {
     const { app, pool } = require('../index');
-    t.mock.method(pool, 'query', async () => ({ rows: [{ menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50' }] }));
+    t.mock.method(pool, 'query', async sql => ({
+        rows: sql.includes('FROM menu_item') ? [{ menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50' }] : []
+    }));
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     t.after(async () => { await new Promise(resolve => server.close(resolve)); await pool.end(); });
-    for (const path of ['/kiosk', '/mobile', '/cashier']) {
+    const customerPages = ['/kiosk', '/mobile'];
+    for (const path of [...customerPages, '/', '/cashier', '/kitchen', '/manager', '/manager/menu', '/manager/payroll']) {
         const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
         assert.equal(response.status, 200);
         const html = await response.text();
-        assert.match(html, /id="assistant-form"/);
-        assert.match(html, /src="\/assistant.js"/);
-        assert.match(html, /id="assistant-log"[^>]+translate="no"/);
+        if (customerPages.includes(path)) {
+            assert.match(html, /id="assistant-form"/);
+            assert.match(html, /src="\/assistant.js"/);
+            assert.match(html, /id="assistant-log"[^>]+translate="no"/);
+        } else {
+            assert.doesNotMatch(html, /assistant-widget|src="\/assistant.js"/, path);
+        }
     }
 });

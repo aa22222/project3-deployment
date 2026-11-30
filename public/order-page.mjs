@@ -26,12 +26,30 @@ paymentMethod.addEventListener('change', () => {
 });
 const categoryNav = document.querySelector('.kiosk-category-nav');
 const stickyTools = document.querySelector('.kiosk-sticky-tools');
-if (categoryNav) {
-    const stickyHeightSource = stickyTools || categoryNav;
+const stickyHeightSource = stickyTools || categoryNav;
+if (stickyHeightSource) {
     const updateNavHeight = () => document.body.style.setProperty('--category-nav-height', `${stickyHeightSource.getBoundingClientRect().height}px`);
     new ResizeObserver(updateNavHeight).observe(stickyHeightSource);
     updateNavHeight();
 }
+
+const categoryDisclosure = document.querySelector('.kiosk-category-disclosure');
+const categoryLinks = [...document.querySelectorAll('.kiosk-category-nav a')];
+stickyTools?.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link) return;
+    if (categoryDisclosure) categoryDisclosure.open = false;
+    byId(link.hash.slice(1))?.focus({ preventScroll: true });
+});
+categoryDisclosure?.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !categoryDisclosure.open) return;
+    event.preventDefault();
+    categoryDisclosure.open = false;
+    categoryDisclosure.querySelector('summary').focus();
+});
+categoryDisclosure?.addEventListener('focusout', event => {
+    if (!categoryDisclosure.contains(event.relatedTarget)) categoryDisclosure.open = false;
+});
 
 const search = byId('menu-search');
 const cards = [...document.querySelectorAll('.drink')];
@@ -45,6 +63,9 @@ search.addEventListener('input', () => {
     }
     for (const category of categories) {
         category.hidden = !category.querySelector('.drink:not([hidden])');
+    }
+    for (const link of categoryLinks) {
+        link.hidden = Boolean(byId(link.hash.slice(1))?.hidden);
     }
     byId('menu-results').textContent = matches === 0 ? 'No matching menu items.' :
         matches === 1 ? '1 menu item found.' : `${matches} menu items found.`;

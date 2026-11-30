@@ -31,6 +31,7 @@ test('X-report renders graphs, safely selects dates, and handles empty/error sta
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('cache-control'), 'no-store');
     const html = await page.text();
+    assert.doesNotMatch(html, /assistant-widget|src="\/assistant.js"/);
     assert.match(html, /\$15\.00/);
     assert.match(html, /\$7\.50/);
     assert.match(html, /Generated 2026-11-16 14:00:00 \(America\/Chicago\)/);
