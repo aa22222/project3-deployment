@@ -88,6 +88,15 @@ async function renderOrderPage(req, res, view, pageTitle) {
         res.render(view, {
             menuItems,
             pageTitle,
+            orderBootstrap: JSON.stringify({
+                mode: pageTitle === 'Cashier' ? 'cashier' : pageTitle === 'Customer Kiosk' ? 'kiosk' : 'mobile',
+                menuItems: menuItems.map(item => ({
+                    menuItemId: Number(item.menu_item_id),
+                    name: item.item_name,
+                    basePrice: String(item.current_price),
+                    customizationOptions: item.customizations
+                }))
+            }).replace(/</g, '\\u003c'),
             kioskMenuCategories: ['Customer Kiosk', 'Mobile Ordering', 'Cashier'].includes(pageTitle)
                 ? kioskMenuCategories.map(category => ({
                     ...category,

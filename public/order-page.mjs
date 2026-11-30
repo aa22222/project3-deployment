@@ -1,0 +1,313 @@
+import {
+    createCart, parsePriceCents, unitCents, getTotalCents, addLine, editWholeLine,
+    editSubset, changeQuantity, removeLine, undoRemove, buildOrderPayload
+} from './cart-model.mjs';
+
+const byId = id => document.getElementById(id);
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const money = cents => currency.format(cents / 100);
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
+let cart = createCart();
+let placingOrder = false;
+let checkoutAttempt;
+const bootstrap = JSON.parse(byId('order-bootstrap').textContent);
+const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]));
+const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
+const paymentMethod = byId('payment-method');
+const notice = byId('notice');
+
+function showNotice(message) { notice.textContent = message; }
+paymentMethod.addEventListener('change', () => {
+    paymentMethod.removeAttribute('aria-invalid');
+    paymentMethod.removeAttribute('aria-describedby');
+    showNotice('');
+});
+const categoryNav = document.querySelector('.kiosk-category-nav');
+const stickyTools = document.querySelector('.kiosk-sticky-tools');
+const contrastToggle = document.getElementById('contrast-toggle');
+if (contrastToggle) {
+    const contrastEnabled = document.documentElement.dataset.highContrast === 'true';
+    contrastToggle.setAttribute('aria-pressed', String(contrastEnabled));
+    contrastToggle.textContent = `High contrast: ${contrastEnabled ? 'On' : 'Off'}`;
+    contrastToggle.addEventListener('click', () => {
+        const enabled = contrastToggle.getAttribute('aria-pressed') !== 'true';
+        document.documentElement.dataset.highContrast = String(enabled);
+        contrastToggle.setAttribute('aria-pressed', String(enabled));
+        contrastToggle.textContent = `High contrast: ${enabled ? 'On' : 'Off'}`;
+        try { localStorage.setItem('kiosk-high-contrast', String(enabled)); } catch (_) {}
+    });
+}
+if (categoryNav) {
+    const stickyHeightSource = stickyTools || categoryNav;
+    const updateNavHeight = () => document.body.style.setProperty('--category-nav-height', `${stickyHeightSource.getBoundingClientRect().height}px`);
+    new ResizeObserver(updateNavHeight).observe(stickyHeightSource);
+    updateNavHeight();
+}
+
+const search = byId('menu-search');
+const cards = [...document.querySelectorAll('.drink')];
+const categories = [...document.querySelectorAll('.kiosk-menu-category')];
+search.addEventListener('input', () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    let matches = 0;
+    for (const card of cards) {
+        card.hidden = ![card.dataset.name, card.textContent].some(value => value.toLocaleLowerCase().includes(query));
+        if (!card.hidden) matches++;
+    }
+    for (const category of categories) {
+        category.hidden = !category.querySelector('.drink:not([hidden])');
+    }
+    byId('menu-results').textContent = matches === 0 ? 'No matching menu items.' :
+        matches === 1 ? '1 menu item found.' : `${matches} menu items found.`;
+});
+
+const editor = byId('drink-editor');
+const form = byId('drink-form');
+const wholeQuantity = form.elements.quantity;
+const subsetQuantity = form.elements.count;
+const activeQuantity = () => form.elements.scope.value === 'some' ? subsetQuantity : wholeQuantity;
+const editorError = byId('editor-error');
+const undo = byId('undo-remove');
+let draft, editorTrigger, editorFocusId;
+
+const cartButton = (id, action = 'edit') =>
+    document.querySelector(`#cart [data-line-id="${id}"][data-action="${action}"]`);
+
+function openEditor(line, trigger) {
+    if (placingOrder || checkoutAttempt) return;
+    draft = line;
+    editorTrigger = trigger;
+    editorFocusId = null;
+    form.reset();
+    wholeQuantity.value = line.quantity;
+    subsetQuantity.max = line.quantity;
+    form.elements.boba.checked = line.customizations.includes('Boba');
+    form.elements.ice.value = line.customizations.find(value => value.endsWith('ice')) || '';
+    form.elements.sweetness.value = line.customizations.includes('Less sweet') ? 'Less sweet' : '';
+    byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
+    const available = line.customizationOptions;
+    byId('topping-options').hidden = !available.includes('Boba');
+    byId('ice-options').hidden = !available.includes('Less ice') && !available.includes('More ice');
+    byId('sweetness-options').hidden = !available.includes('Less sweet');
+    byId('editor-no-customizations').hidden = available.length > 0;
+    byId('editor-title').textContent = `Customize ${line.name}`;
+    byId('editor-price').textContent = money(line.basePriceCents);
+    byId('save-drink').textContent = line.lineId ? 'Save changes' : 'Add to order';
+    updateEditor();
+    editor.showModal();
+    (byId('edit-scope').hidden ? wholeQuantity : form.elements.scope[0]).focus();
+}
+
+function editorChoices() {
+    return [form.elements.boba.checked ? 'Boba' : '', form.elements.ice.value, form.elements.sweetness.value]
+        .filter(value => draft.customizationOptions.includes(value));
+}
+
+function updateEditor() {
+    const subset = form.elements.scope.value === 'some';
+    byId('whole-quantity').hidden = wholeQuantity.disabled = subset;
+    byId('subset-quantity').hidden = subsetQuantity.disabled = !subset;
+    const quantity = activeQuantity();
+    byId('quantity-hint').textContent = `Enter a whole number from 1 to ${quantity.max}.`;
+    byId('item-total').textContent = quantity.validity.valid
+        ? money(unitCents({ ...draft, customizations: editorChoices() }) * quantity.valueAsNumber)
+        : '—';
+    for (const field of [wholeQuantity, subsetQuantity]) {
+        field.removeAttribute('aria-invalid');
+        field.setAttribute('aria-describedby', 'quantity-hint');
+    }
+    editorError.textContent = '';
+}
+
+form.addEventListener('input', updateEditor);
+function closeEditor() {
+    editor.close();
+    (cartButton(editorFocusId) || (editorTrigger?.isConnected ? editorTrigger : search)).focus();
+    draft = null;
+}
+byId('cancel-drink').addEventListener('click', closeEditor);
+editor.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeEditor();
+});
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!draft || placingOrder || checkoutAttempt) return;
+    const quantity = activeQuantity();
+    const changes = { quantity: quantity.valueAsNumber, customizations: editorChoices() };
+    const result = !draft.lineId ? addLine(cart, { ...draft, ...changes }) :
+        form.elements.scope.value === 'some' ? editSubset(cart, draft.lineId, changes.quantity, changes.customizations) :
+        editWholeLine(cart, draft.lineId, changes);
+    if (result.error === 'quantity') {
+        editorError.textContent = byId('quantity-hint').textContent;
+        quantity.setAttribute('aria-invalid', 'true');
+        quantity.setAttribute('aria-describedby', 'editor-error');
+        quantity.focus();
+        return;
+    }
+    if (result.error) {
+        editorError.textContent = 'Could not update this item. Close the editor and try again.';
+        return;
+    }
+    cart = result.state;
+    editorFocusId = draft.lineId ? result.lineId : null;
+    renderCart(result.unchanged ? `Options for ${draft.name} are unchanged.` :
+        draft.lineId ? `Updated ${draft.name}.` : `Added ${draft.name}.`);
+    closeEditor();
+});
+
+for (const card of cards) {
+    card.addEventListener('click', () => {
+        const item = menuById.get(Number(card.dataset.id));
+        const basePriceCents = parsePriceCents(item.basePrice);
+        if (basePriceCents === null) {
+            byId('cart-error').textContent = 'This item price is unavailable. Ask a staff member for help.';
+            return;
+        }
+        openEditor({
+            menuItemId: item.menuItemId, name: item.name, basePriceCents, quantity: 1,
+            customizations: [], customizationOptions: item.customizationOptions
+        }, card);
+    });
+}
+
+function renderCart(announcement) {
+    const itemCount = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+    byId('cart').innerHTML = cart.lines.map((line, index) => {
+        const name = escapeHtml(line.name);
+        const context = `${name}, line ${index + 1}`;
+        return `
+            <div class="cart-line" role="listitem">
+                <div>
+                    <div class="line-name">${name}</div>
+                    <div class="line-meta">${line.quantity} × ${money(unitCents(line))} · ${money(unitCents(line) * line.quantity)}</div>
+                    <div class="line-custom">${escapeHtml(line.customizations.join(', '))}</div>
+                    <div class="line-actions">
+                        <button class="qty-btn" type="button" data-action="decrease" data-line-id="${line.lineId}" aria-label="Decrease quantity of ${context}">−</button>
+                        <span>${line.quantity}</span>
+                        <button class="qty-btn" type="button" data-action="increase" data-line-id="${line.lineId}" aria-label="Increase quantity of ${context}">+</button>
+                        <button class="edit-drink" type="button" data-action="edit" data-line-id="${line.lineId}" aria-label="Edit ${context}">Edit</button>
+                        <button class="edit-drink" type="button" data-action="remove" data-line-id="${line.lineId}" aria-label="Remove ${context}">Remove</button>
+                    </div>
+                </div>
+            </div>`;
+    }).join('') || '<p class="empty">Your order is empty. Choose a menu item to get started.</p>';
+    window.rewardsWidget.updateSubtotal(getTotalCents(cart));
+    byId('order-count').textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
+    const mobileCount = byId('mobile-cart-count');
+    if (mobileCount) mobileCount.textContent = itemCount;
+    undo.hidden = !cart.lastRemovedLine;
+    byId('submit').disabled = placingOrder || !cart.lines.length;
+    byId('cart-error').textContent = '';
+    if (announcement) byId('cart-status').textContent = announcement;
+}
+
+byId('cart').addEventListener('click', event => {
+    const button = event.target.closest('[data-action]');
+    if (!button || placingOrder || checkoutAttempt) return;
+    const { lineId, action } = button.dataset;
+    const index = cart.lines.findIndex(line => line.lineId === lineId);
+    if (index < 0) return;
+    const line = cart.lines[index];
+    if (action === 'edit') return openEditor(line, button);
+    const result = action === 'remove' ? removeLine(cart, lineId) :
+        changeQuantity(cart, lineId, action === 'increase' ? 1 : -1);
+    if (result.error) {
+        byId('cart-error').textContent = 'Enter a quantity from 1 to 1000.';
+        return;
+    }
+    cart = result.state;
+    const updated = cart.lines.find(item => item.lineId === lineId);
+    renderCart(updated ? `${line.name}: quantity ${updated.quantity}, subtotal ${money(unitCents(updated) * updated.quantity)}.` :
+        `Removed ${line.name}.`);
+    const next = cart.lines[Math.min(index, cart.lines.length - 1)];
+    (updated ? cartButton(lineId, action) : next ? cartButton(next.lineId, action) : undo).focus();
+});
+undo.addEventListener('click', () => {
+    if (placingOrder || checkoutAttempt || !cart.lastRemovedLine) return;
+    const { line } = cart.lastRemovedLine;
+    cart = undoRemove(cart).state;
+    renderCart(`Restored ${line.name}.`);
+    cartButton(line.lineId).focus();
+});
+window.addEventListener('rewards-change', () => {
+    byId('total').textContent = money(getTotalCents(cart) - window.rewardsWidget.discountCents);
+});
+
+document.getElementById('submit').addEventListener('click', async () => {
+    if (placingOrder) return;
+    if (cart.lines.length === 0) return showNotice('Tap an item to add it to the order.');
+    if (!paymentMethod.value) {
+        paymentMethod.setAttribute('aria-invalid', 'true');
+        paymentMethod.setAttribute('aria-describedby', 'notice');
+        showNotice('Choose a payment method to continue.');
+        paymentMethod.focus();
+        return;
+    }
+    paymentMethod.removeAttribute('aria-invalid');
+    paymentMethod.removeAttribute('aria-describedby');
+    const submitButton = document.getElementById('submit');
+    placingOrder = true;
+    document.querySelector('main').inert = true;
+    submitButton.disabled = true;
+    showNotice('Submitting order…');
+    try {
+        const body = JSON.stringify({...buildOrderPayload(cart, paymentMethod.value), ...window.rewardsWidget.checkout});
+        if (!checkoutAttempt) checkoutAttempt = { body, key: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` };
+        const response = await fetch('/orders', {
+            method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': checkoutAttempt.key}, body: checkoutAttempt.body
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            checkoutAttempt = null;
+            if (response.status === 401) window.rewardsWidget.reset();
+            throw new Error(result.error || 'Could not submit the order.');
+        }
+        if (document.getElementById('receipt')) {
+            const receiptLines = cart.lines.map(line => ({...line, customizations: [...line.customizations]}));
+            document.getElementById('receipt-order-number').textContent = `#${result.orderId}`;
+            document.getElementById('receipt-date').textContent = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date());
+            document.getElementById('receipt-payment').textContent = result.paymentMethod;
+            document.getElementById('receipt-total').textContent = money(parsePriceCents(result.total));
+            const rewardReceipt = document.getElementById('receipt-rewards');
+            rewardReceipt.hidden = !result.rewards;
+            rewardReceipt.textContent = result.rewards ? `Rewards discount: $${result.discount}. Earned ${result.rewards.pointsEarned} points. Used ${result.rewards.pointsRedeemed} points. Balance: ${result.rewards.points}.` : '';
+            document.getElementById('receipt-items').innerHTML = receiptLines.map(line => `
+                <div class="receipt-line">
+                    <div><strong>${escapeHtml(line.name)}</strong><small>${line.quantity} × ${money(unitCents(line))}${line.customizations.length ? ` · ${escapeHtml(line.customizations.join(', '))}` : ''}</small></div>
+                    <span>${money(unitCents(line) * line.quantity)}</span>
+                </div>`).join('');
+            const receipt = document.getElementById('receipt');
+            receipt.showModal();
+            document.getElementById('receipt-title').focus();
+        }
+        checkoutAttempt = null;
+        cart = { ...cart, lines: [], lastRemovedLine: null };
+        window.dispatchEvent(new Event('order-completed'));
+        window.rewardsWidget.reset();
+        paymentMethod.value = '';
+        paymentMethod.removeAttribute('aria-invalid');
+        paymentMethod.removeAttribute('aria-describedby');
+        renderCart();
+        const rewardsNotice = result.rewards ? ` Earned ${result.rewards.pointsEarned} points. Balance: ${result.rewards.points}.${result.rewards.notification === 'queued' ? ' Reward text queued.' : result.rewards.notification === 'failed' ? ' Points saved; reward text could not be sent.' : ''}` : '';
+        showNotice(`Order #${result.orderId} submitted. Total: $${result.total}. Payment: ${result.paymentMethod}.${rewardsNotice}`);
+    } catch (error) {
+        showNotice(checkoutAttempt ? 'The order status is uncertain. Tap Retry order to check the same order before making changes.' : error.message);
+    } finally {
+        placingOrder = false;
+        document.querySelector('main').inert = false;
+        document.querySelectorAll('main button:not(#submit), main input, main select, main details').forEach(control => control.inert = Boolean(checkoutAttempt));
+        submitButton.textContent = checkoutAttempt ? 'Retry order' : submitLabel;
+        submitButton.disabled = cart.lines.length === 0;
+    }
+});
+
+document.getElementById('print-receipt')?.addEventListener('click', () => window.print());
+document.getElementById('new-order')?.addEventListener('click', () => {
+    document.getElementById('receipt').close();
+    search.focus();
+});
+
+renderCart();

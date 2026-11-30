@@ -392,7 +392,8 @@ aside {
 .quantity-label {
   font-weight: 700;
 }
-#drink-quantity {
+#drink-quantity,
+#subset-count {
   display: block;
   width: 100px;
   margin-top: 8px;
@@ -400,6 +401,9 @@ aside {
   font: inherit;
   border: 1px solid #665c56;
   border-radius: 4px;
+}
+.order-page [hidden] {
+  display: none !important;
 }
 .drink-option {
   display: flex;

@@ -78,7 +78,7 @@ test('assistant validates input, uses current menu data, grounds recommendations
     assert.ok(calls.length <= called + 2, 'local rate limiting prevents unlimited provider requests');
 });
 
-test('assistant panel is limited to customer ordering views', async t => {
+test('assistant panel is available on ordering views', async t => {
     const { app, pool } = require('../index');
     t.mock.method(pool, 'query', async () => ({ rows: [{ menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50' }] }));
     const server = app.listen(0, '127.0.0.1');
@@ -88,8 +88,8 @@ test('assistant panel is limited to customer ordering views', async t => {
         const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
         assert.equal(response.status, 200);
         const html = await response.text();
-        assert.equal(html.includes('id="assistant-form"'), path !== '/cashier');
-        assert.equal(html.includes('src="/assistant.js"'), path !== '/cashier');
-        if (path !== '/cashier') assert.match(html, /id="assistant-log"[^>]+translate="no"/);
+        assert.match(html, /id="assistant-form"/);
+        assert.match(html, /src="\/assistant.js"/);
+        assert.match(html, /id="assistant-log"[^>]+translate="no"/);
     }
 });
