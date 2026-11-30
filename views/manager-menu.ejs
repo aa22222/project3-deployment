@@ -18,12 +18,41 @@
         <section class="manager-overview" aria-label="Menu overview">
             <div class="manager-overview-copy">
                 <h2>Edit menu</h2>
-                <p>Update item names, prices, and seasonal status, then save each item.</p>
+                <p>Edit sections and assign each item to a section. Saved changes appear when the ordering menu is next loaded.</p>
             </div>
             <p class="inventory-summary"><strong><%= menuItems.length %></strong> menu items</p>
         </section>
+        <% if (!error) { %>
+        <section class="panel manager-panel" aria-labelledby="menu-sections-heading">
+            <h2 id="menu-sections-heading">Menu sections</h2>
+            <p>Lower display numbers appear first. Empty sections are hidden on ordering pages.</p>
+            <form id="menu-section-editor" class="menu-edit-row menu-section-editor">
+                <label>Section to edit
+                    <select name="section">
+                        <option value="">New section</option>
+                        <% menuSections.forEach(section => { %>
+                        <option value="<%= section.section_id %>" data-description="<%= section.description %>" data-order="<%= section.display_order %>"><%= section.name %></option>
+                        <% }); %>
+                    </select>
+                </label>
+                <label>Section name
+                    <input name="name" type="text" maxlength="200" required>
+                </label>
+                <label>Display order
+                    <input name="displayOrder" type="number" min="1" max="2147483647" step="1" required>
+                </label>
+                <label class="menu-section-description">Description
+                    <textarea name="description" maxlength="500" rows="2"></textarea>
+                </label>
+                <div class="menu-section-actions">
+                    <button type="submit">Add section</button>
+                    <button type="button" class="menu-reset" data-delete-section hidden>Delete section</button>
+                </div>
+                <span class="menu-edit-feedback" role="status" aria-atomic="true"></span>
+            </form>
+        </section>
+        <% } %>
         <section class="panel manager-panel">
-            <p>Saved changes appear when the ordering menu is next loaded.</p>
             <form action="/manager/menu" class="inventory-toolbar">
                 <label class="menu-search" for="manager-menu-search">Find a menu item
                     <input id="manager-menu-search" type="search" placeholder="Search by name..." autocomplete="off" aria-controls="manager-menu-list">
@@ -39,6 +68,13 @@
                     </label>
                     <label for="menu-price-<%= item.menu_item_id %>">Price ($)
                         <input id="menu-price-<%= item.menu_item_id %>" name="price" type="number" min="0" max="999999.99" step="0.01" value="<%= Number(item.current_price).toFixed(2) %>" required>
+                    </label>
+                    <label for="menu-section-<%= item.menu_item_id %>">Section
+                        <select id="menu-section-<%= item.menu_item_id %>" name="sectionId" data-saved-section="<%= item.section_id %>" required>
+                            <% menuSections.forEach(section => { %>
+                            <option value="<%= section.section_id %>" <%= section.section_id === item.section_id ? 'selected' : '' %>><%= section.name %></option>
+                            <% }); %>
+                        </select>
                     </label>
                     <label class="menu-seasonal" for="menu-seasonal-<%= item.menu_item_id %>">
                         <input id="menu-seasonal-<%= item.menu_item_id %>" name="isSeasonal" type="checkbox" <%= item.is_seasonal ? 'checked' : '' %>>

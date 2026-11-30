@@ -44,10 +44,18 @@ customizations, payment method, and total.
 
 ## Manager menu editing
 
-Managers can open **Menu** in the manager portal (`/manager/menu`) to search
-existing menu items and edit names and prices. Save each item separately; Reset
-restores its last saved values. Changes are stored in PostgreSQL and appear on
-cashier, kiosk, and mobile menus when those pages are next loaded.
+Managers can open **Menu** in the manager portal (`/manager/menu`) to edit item
+names, prices, seasonal status, and section assignments. Save each item
+separately. Reset restores its last saved values.
+
+Use **Menu sections** to add a section or edit its name, description, and display
+order. Sections can be deleted once their items are moved elsewhere. Changes
+appear on cashier, kiosk, and mobile when those pages are next loaded. Empty
+sections appear only in the manager.
+
+On first startup after the update, `db/menu-sections.sql` migrates the existing
+section names, order, and item groupings into PostgreSQL. Subsequent startups
+preserve manager edits.
 
 ## Manager X-report
 

@@ -81,7 +81,10 @@ test('assistant validates input, uses current menu data, grounds recommendations
 test('only kiosk and mobile render the assistant panel and script', async t => {
     const { app, pool } = require('../index');
     t.mock.method(pool, 'query', async sql => ({
-        rows: sql.includes('FROM menu_item') ? [{ menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50' }] : []
+        rows: sql.includes('FROM menu_section') ? [{
+            menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50',
+            section_id: 1, section_name: 'Milk Teas', display_order: 1
+        }] : []
     }));
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));

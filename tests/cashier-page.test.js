@@ -7,6 +7,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
         rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50' },
             { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00' },
             { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' }]
+            .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
     }));
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -42,5 +43,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
         assert.match(page, /id="menu-search" type="search"/);
+        assert.match(page, /id="category-8">Shop favorites/);
+        if (mode !== 'cashier') assert.match(page, /href="#kiosk-category-8"/);
     }
 });

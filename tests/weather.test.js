@@ -59,7 +59,10 @@ test('weather selects future hours across midnight, caches/coalesces requests, a
 
 test('weather panel appears on kiosk/mobile, not the cashier screen', async t => {
     const { app, pool } = require('../index');
-    t.mock.method(pool, 'query', async () => ({ rows: [{ menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50' }] }));
+    t.mock.method(pool, 'query', async () => ({ rows: [{
+        menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50',
+        section_id: 1, section_name: 'Milk Teas', display_order: 1
+    }] }));
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     t.after(async () => { await new Promise(resolve => server.close(resolve)); await pool.end(); });

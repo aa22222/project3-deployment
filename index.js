@@ -25,26 +25,6 @@ function getAvailableCustomizations(itemName) {
     const isDrink = /\b(tea|smoothie|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milkshake|drink)\b/.test(name);
     return isDrink && !isFood ? drinkCustomizations : [];
 }
-const kioskMenuCategories = [
-    { name: 'Milk Teas / Classic Milk Teas', description: 'Classic teas, creamy favorites, and house milk tea staples.' },
-    { name: 'Fresh Milk / Latte Series', description: 'Fresh milk drinks made with tea, matcha, or other flavors.' },
-    { name: 'Fruit Teas / Flavored Teas', description: 'Bright, refreshing teas with fruit flavors.' },
-    { name: 'Slushes / Smoothies / Ice-Blended', description: 'Cold, blended drinks with a smooth, icy texture.' },
-    { name: 'Signature / Specialty Drinks', description: 'House specialties and other featured drinks.' },
-    { name: 'Toppings & Add-Ons', description: 'Extras to customize your drink.' },
-    { name: 'Snacks & Bites', description: 'Food and small bites.' }
-];
-function getKioskMenuCategory(itemName) {
-    const name = String(itemName).toLowerCase();
-    if (/\b(banh mi|popcorn chicken|mochi|soup|pie|cake|cookie|pastry|sandwich|salad|snack|egg waffle|waffle)\b/.test(name)) return 'Snacks & Bites';
-    if (/\b(tapioca pearls?|popping boba|crystal boba|herbal jelly|egg pudding|topping|add[- ]?on)\b/.test(name)) return 'Toppings & Add-Ons';
-    if (/\b(slush|smoothie|frappe|frappuccino|milkshake|ice[- ]blended|blended)\b/.test(name)) return 'Slushes / Smoothies / Ice-Blended';
-    if (/\b(mango|peach|kiwi|passion ?fruit|lychee|strawberry|lemon|grape|watermelon|pineapple|fruit)\b/.test(name) && /\b(tea|green|black|oolong)\b/.test(name)) return 'Fruit Teas / Flavored Teas';
-    if (/\b(fresh milk|latte|matcha milk|ube milk|milk with boba)\b/.test(name)) return 'Fresh Milk / Latte Series';
-    if (/\b(signature|special|specialty|cheese foam|creama|mojito|seasonal|limited)\b/.test(name)) return 'Signature / Specialty Drinks';
-    if (/\b(milk tea|brown sugar|thai tea|taro|classic milk|oolong milk|black milk|green milk)\b/.test(name)) return 'Milk Teas / Classic Milk Teas';
-    return 'Signature / Specialty Drinks';
-}
 const kitchenOrderStatuses = new Set(['New', 'Preparing', 'Ready', 'Cancelled', 'Done']);
 
 // Create pool
@@ -74,17 +54,34 @@ const rewards = createRewards({ pool });
 app.use('/api/rewards', rewards.router);
 registerXReport(app, pool);
 
+async function loadMenu() {
+    const { rows } = await pool.query(
+        'SELECT s.section_id, s.name AS section_name, s.description AS section_description, s.display_order, ' +
+        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal ' +
+        'FROM menu_section s LEFT JOIN menu_item i USING (section_id) ' +
+        'ORDER BY i.item_name, s.section_id'
+    );
+    const sections = new Map();
+    const menuItems = [];
+    for (const row of rows) {
+        const { section_id, section_name, section_description, display_order, menu_item_id, item_name, current_price, is_seasonal } = row;
+        sections.set(section_id, { section_id, name: section_name, description: section_description, display_order });
+        if (menu_item_id != null) menuItems.push({ menu_item_id, item_name, current_price, is_seasonal, section_id });
+    }
+    const menuSections = [...sections.values()].sort((a, b) => a.display_order - b.display_order || a.section_id - b.section_id);
+    return { menuItems, menuSections };
+}
+
 async function renderOrderPage(req, res, view, pageTitle) {
     try {
-        const result = await pool.query(
-            'SELECT menu_item_id, item_name, current_price FROM menu_item ORDER BY item_name'
-        );
-        const menuItems = result.rows.map(item => ({
+        const menu = await loadMenu();
+        const menuItems = menu.menuItems.map(item => ({
             ...item,
             imageUrl: getMenuImage(item.item_name),
-            customizations: getAvailableCustomizations(item.item_name),
-            kioskCategory: getKioskMenuCategory(item.item_name)
+            customizations: getAvailableCustomizations(item.item_name)
         }));
+        const categories = new Map(menu.menuSections.map(section => [section.section_id, { ...section, items: [] }]));
+        for (const item of menuItems) categories.get(item.section_id).items.push(item);
         res.render(view, {
             menuItems,
             pageTitle,
@@ -97,12 +94,7 @@ async function renderOrderPage(req, res, view, pageTitle) {
                     customizationOptions: item.customizations
                 }))
             }).replace(/</g, '\\u003c'),
-            kioskMenuCategories: ['Customer Kiosk', 'Mobile Ordering', 'Cashier'].includes(pageTitle)
-                ? kioskMenuCategories.map(category => ({
-                    ...category,
-                    items: menuItems.filter(item => item.kioskCategory === category.name)
-                })).filter(category => category.items.length > 0)
-                : []
+            kioskMenuCategories: [...categories.values()].filter(category => category.items.length > 0)
         });
     } catch (error) {
         console.error(`Could not load ${pageTitle.toLowerCase()} menu:`, error);
@@ -126,34 +118,81 @@ app.get('/manager', async (req, res) => {
 app.get('/manager/menu', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-        const menuItems = (await pool.query(
-            'SELECT menu_item_id, item_name, current_price, is_seasonal FROM menu_item ORDER BY item_name'
-        )).rows;
-        res.render('manager-menu', { menuItems, error: '' });
+        res.render('manager-menu', { ...await loadMenu(), error: '' });
     } catch (error) {
         console.error('Could not load manager menu:', error);
-        res.status(500).render('manager-menu', { menuItems: [], error: 'Could not load the menu. Please refresh to try again.' });
+        res.status(500).render('manager-menu', { menuItems: [], menuSections: [], error: 'Could not load the menu. Please refresh to try again.' });
     }
 });
+
+const isPositiveSqlInteger = value => Number.isInteger(value) && value > 0 && value <= 2147483647;
+
+async function saveMenuSection(req, res) {
+    const id = req.params.id === undefined ? null : Number(req.params.id);
+    const { name, description, displayOrder } = req.body || {};
+    const sectionName = typeof name === 'string' ? name.trim() : '';
+    if ((id !== null && !isPositiveSqlInteger(id)) || !sectionName || sectionName.length > 200 ||
+        typeof description !== 'string' || description.length > 500 || !isPositiveSqlInteger(displayOrder)) {
+        return res.status(400).json({ error: 'Enter a section name of 1–200 characters, a description of up to 500 characters, and a positive whole number for display order.' });
+    }
+    try {
+        const fields = 'section_id, name, description, display_order';
+        const values = [sectionName, description.trim(), displayOrder];
+        const { rows: [section] } = id === null
+            ? await pool.query(`INSERT INTO menu_section (name, description, display_order) VALUES ($1, $2, $3) RETURNING ${fields}`, values)
+            : await pool.query(`UPDATE menu_section SET name = $1, description = $2, display_order = $3 WHERE section_id = $4 RETURNING ${fields}`, [...values, id]);
+        if (!section) return res.status(404).json({ error: 'Section not found. Refresh the page.' });
+        return res.status(id === null ? 201 : 200).json(section);
+    } catch (error) {
+        if (error.code === '23505') return res.status(409).json({ error: 'A section with that name already exists.' });
+        console.error('Could not save menu section:', error);
+        return res.status(500).json({ error: 'Could not save the section. Please try again.' });
+    }
+}
+
+app.post('/api/menu/sections', saveMenuSection);
+app.patch('/api/menu/sections/:id', saveMenuSection);
+app.delete('/api/menu/sections/:id', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!isPositiveSqlInteger(id)) return res.status(400).json({ error: 'Choose a valid section.' });
+    try {
+        const { rowCount } = await pool.query('DELETE FROM menu_section WHERE section_id = $1', [id]);
+        if (!rowCount) return res.status(404).json({ error: 'Section not found. Refresh the page.' });
+        return res.status(204).end();
+    } catch (error) {
+        if (error.code === '23503') return res.status(409).json({ error: 'Move the items in this section before deleting it.' });
+        console.error('Could not delete menu section:', error);
+        return res.status(500).json({ error: 'Could not delete the section. Please try again.' });
+    }
+});
+
 app.patch('/api/menu/:id', async (req, res) => {
     const id = Number(req.params.id);
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const price = req.body?.price;
     const isSeasonal = req.body?.isSeasonal;
-    if (!Number.isSafeInteger(id) || id < 1 || !name || name.length > 200 ||
+    const sectionId = req.body?.sectionId;
+    if (!isPositiveSqlInteger(id) || !name || name.length > 200 ||
         typeof price !== 'number' || !Number.isFinite(price) || price < 0 || price > 999999.99 ||
         !/^\d+(\.\d{1,2})?$/.test(String(price)) || typeof isSeasonal !== 'boolean') {
         return res.status(400).json({ error: 'Enter a name of 1–200 characters, a valid price, and whether the item is seasonal.' });
     }
+    if (sectionId !== undefined && !isPositiveSqlInteger(sectionId)) {
+        return res.status(400).json({ error: 'Choose a valid section.' });
+    }
     try {
         const item = (await pool.query(
-            'UPDATE menu_item SET item_name = $1, current_price = $2, is_seasonal = $3 WHERE menu_item_id = $4 RETURNING menu_item_id, item_name, current_price, is_seasonal',
-            [name, price, isSeasonal, id]
+            'UPDATE menu_item SET item_name = $1, current_price = $2, is_seasonal = $3, section_id = COALESCE($5, section_id) ' +
+            'WHERE menu_item_id = $4 RETURNING menu_item_id, item_name, current_price, is_seasonal, section_id',
+            [name, price, isSeasonal, id, sectionId ?? null]
         )).rows[0];
         if (!item) return res.status(404).json({ error: 'Menu item not found. Refresh the page.' });
         res.json(item);
     } catch (error) {
         if (error.code === '23505') return res.status(409).json({ error: 'A menu item with that name already exists. Choose another name.' });
+        if (error.code === '23503' && error.constraint === 'menu_item_section_fk') {
+            return res.status(400).json({ error: 'That section is no longer available. Refresh the menu and choose another section.' });
+        }
         console.error('Could not update menu item:', error);
         res.status(500).json({ error: 'Could not save the menu item. Please try again.' });
     }
@@ -389,6 +428,7 @@ app.patch('/api/kitchen/orders/:orderId/status', async (req, res) => {
 async function startServer() {
     const schema = fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8');
     await pool.query(schema);
+    await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-sections.sql'), 'utf8'));
     app.listen(port, () => {
         console.log(`Example app listening at http://localhost:${port}`);
     });

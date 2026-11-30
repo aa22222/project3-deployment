@@ -1,11 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-test('mobile and kiosk render the complete PostgreSQL menu with identical IDs and prices', { skip: process.env.REWARDS_DB_TEST !== 'true' }, async () => {
+test('mobile and kiosk render the complete PostgreSQL menu with saved sections, IDs, and prices', { skip: process.env.REWARDS_DB_TEST !== 'true' }, async () => {
     const { app, pool } = require('../index');
     let server;
     try {
-        const { rows } = await pool.query('SELECT menu_item_id, current_price FROM menu_item ORDER BY item_name');
+        const { rows } = await pool.query(
+            'SELECT i.menu_item_id, i.current_price, i.section_id FROM menu_item i ' +
+            'JOIN menu_section s USING (section_id) ORDER BY s.display_order, s.section_id, i.item_name'
+        );
+        const expectedSections = [...new Set(rows.map(row => row.section_id))];
         await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
         const base = `http://127.0.0.1:${server.address().port}`;
         const menus = [];
@@ -13,6 +17,12 @@ test('mobile and kiosk render the complete PostgreSQL menu with identical IDs an
             const response = await fetch(base + route);
             assert.equal(response.status, 200);
             const html = await response.text();
+            const sections = [...html.matchAll(/<section class="kiosk-menu-category" id="kiosk-category-(\d+)"[^>]*>([\s\S]*?)<\/section>/g)];
+            assert.deepEqual(sections.map(match => Number(match[1])), expectedSections);
+            for (const [, id, markup] of sections) {
+                const itemIds = [...markup.matchAll(/class="drink"[^>]*data-id="(\d+)"/g)].map(match => Number(match[1]));
+                assert.deepEqual(itemIds, rows.filter(row => row.section_id === Number(id)).map(row => row.menu_item_id));
+            }
             const items = [...html.matchAll(/class="drink"[^>]*data-id="([^"]+)"[^>]*data-name="[^"]*"[^>]*data-price="([^"]+)"/g)].map(match => ({ id: Number(match[1]), price: Number(match[2]) }));
             assert.deepEqual([...items].sort((a, b) => a.id - b.id), rows.map(row => ({ id: Number(row.menu_item_id), price: Number(row.current_price) })).sort((a, b) => a.id - b.id));
             menus.push(items);

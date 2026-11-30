@@ -1357,7 +1357,7 @@ aside {
 }
 .menu-edit-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto auto auto;
+  grid-template-columns: minmax(0, 1.2fr) minmax(7rem, .45fr) minmax(0, 1fr) auto auto auto;
   align-items: end;
   gap: 12px;
   padding: 18px 0;
@@ -1371,7 +1371,7 @@ aside {
   font-size: 0.85rem;
   font-weight: 700;
 }
-.menu-edit-row input {
+.menu-edit-row :is(input, select, textarea) {
   display: block;
   width: 100%;
   min-height: 44px;
@@ -1419,17 +1419,19 @@ aside {
 .menu-edit-feedback:empty {
   display: none;
 }
-@media (max-width: 650px) {
+.menu-section-editor {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(8rem, .5fr);
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.menu-section-description,
+.menu-section-actions { grid-column: 1 / -1; }
+.menu-section-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+@media (max-width: 850px) {
   .menu-edit-row {
     grid-template-columns: 1fr 1fr;
   }
-  .menu-edit-row label:first-child {
-    grid-column: 1 / -1;
-  }
-  .menu-edit-row label:nth-child(2) {
-    grid-column: 1 / -1;
-  }
-  .menu-edit-row .menu-seasonal {
+  .menu-edit-row > label {
     grid-column: 1 / -1;
   }
 }
@@ -1851,7 +1853,9 @@ aside {
 .kiosk-sticky-tools .kiosk-category-tabs {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0;
+  max-height: min(30dvh, 10rem);
+  padding: 4px;
+  overflow-y: auto;
   background: transparent;
   border: 0;
 }
@@ -2299,6 +2303,7 @@ dialog .display-preferences { padding-inline: 0; }
 .order-page :is(.drink, .cart-line, .receipt-paper), .kitchen-order-card, .inventory-item-info {
   overflow-wrap: anywhere;
 }
+.kiosk-menu-category-heading { overflow-wrap: anywhere; }
 .skip-link:not(:focus) {
   width: 1px;
   height: 1px;
