@@ -3,7 +3,19 @@
     const status = document.getElementById('language-status');
     const originals = new WeakMap(), cache = new Map();
     const excluded = 'script, style, svg, #language-tools, [translate="no"]';
-    let language = 'en', running = false, dirty = false, timer;
+    const builtIn = window.shopLanguages;
+    const notices = {
+        es: 'Traducción integrada activa. Algunos nombres o detalles nuevos pueden aparecer en inglés.',
+        zh: '正在使用内置翻译。部分新名称或详情可能显示为英语。',
+        vi: 'Đang dùng bản dịch có sẵn. Một số tên hoặc chi tiết mới có thể bằng tiếng Anh.',
+        hi: 'अंतर्निहित अनुवाद चालू है। कुछ नए नाम या विवरण अंग्रेज़ी में हो सकते हैं।',
+        fr: 'Traductions intégrées actives. Certains nouveaux noms ou détails peuvent rester en anglais.',
+        de: 'Integrierte Übersetzungen aktiv. Neue Namen oder Details können auf Englisch bleiben.',
+        pt: 'Traduções integradas ativas. Alguns nomes ou detalhes novos podem permanecer em inglês.',
+        ja: '内蔵の翻訳を使用しています。新しい名前や詳細の一部は英語で表示される場合があります。',
+        ko: '내장 번역을 사용 중입니다. 새로운 이름이나 일부 세부 정보는 영어로 표시될 수 있습니다.'
+    };
+    let language = 'en', running = false, dirty = false, timer, apiDown = false, revision = 0, controller;
     const observer = new MutationObserver(records => {
         if (records.some(record => !(record.target.parentElement || record.target).closest?.(excluded))) schedule();
     });
@@ -36,11 +48,12 @@
             const { node, attribute, current, state, numbers, text } = entry;
             if (!node.isConnected || (attribute ? node.getAttribute(attribute) : node.nodeValue) !== current) continue;
             let value = state.source;
-            if (target === 'es') {
-                decoder.innerHTML = cache.get(text);
+            if (target !== 'en') {
+                const local = builtIn.translate(state.source.trim(), target);
+                decoder.innerHTML = target === 'es' && !apiDown && cache.has(text) ? cache.get(text) : '';
                 const translated = decoder.value;
-                if (numbers.some((_, index) => !translated.includes(`{${index}}`))) throw new Error('Translation changed number placeholders');
-                value = state.source.match(/^\s*/)[0] + translated.replace(/\{(\d+)\}/g, (match, index) => numbers[index] ?? match) + state.source.match(/\s*$/)[0];
+                const valid = translated && numbers.every((_, index) => translated.includes(`{${index}}`));
+                value = state.source.match(/^\s*/)[0] + (valid ? translated.replace(/\{(\d+)\}/g, (match, index) => numbers[index] ?? match) : local) + state.source.match(/\s*$/)[0];
             }
             state.rendered = value;
             if (attribute) node.setAttribute(attribute, value);
@@ -48,41 +61,60 @@
         }
     }
     function schedule() {
-        if (running) { dirty = true; return; }
-        if (language !== 'es') return;
+        if (running) {
+            dirty = true;
+            apply(entries(), language);
+            observe();
+            return;
+        }
+        if (language === 'en') return;
         clearTimeout(timer);
-        timer = setTimeout(() => translate('es'), 120);
+        timer = setTimeout(() => translate(language, true), 80);
     }
-    async function translate(target) {
-        if (running) { dirty = true; return; }
-        running = true; picker.disabled = true;
-        status.textContent = target === 'es' ? 'Translating… / Traduciendo…' : '';
+    async function translate(target, background = false) {
+        if (!Object.hasOwn(builtIn.languages, target)) return;
+        clearTimeout(timer);
+        controller?.abort();
+        controller = new AbortController();
+        const current = ++revision;
+        if (!background) apiDown = false;
+        document.documentElement.lang = language = target;
+        status.lang = target;
+        // Built-in labels appear immediately, including while the API is slow.
+        apply(entries(), target);
+        observe();
+        status.textContent = target === 'en' ? '' : notices[target];
+        if (target !== 'es' || apiDown) { running = false; return; }
+        running = true;
         try {
-            const list = entries();
-            if (target === 'es') {
-                const missing = [...new Set(list.map(entry => entry.text))].filter(text => !cache.has(text));
-                while (missing.length) {
-                    const batch = []; let length = 0;
-                    while (missing.length && batch.length < 16 && length + missing[0].length <= 20000) {
-                        const text = missing.shift(); batch.push(text); length += text.length;
-                    }
-                    if (!batch.length) throw new Error('Text too long');
-                    const response = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, texts: batch }), signal: AbortSignal.timeout(30000) });
-                    const result = await response.json();
-                    if (!response.ok || !Array.isArray(result.translations) || result.translations.length !== batch.length) throw new Error('Translation unavailable');
-                    result.translations.forEach((text, index) => cache.set(batch[index], text));
+            const missing = [...new Set(entries().map(entry => entry.text))].filter(text => !cache.has(text));
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+            while (missing.length) {
+                const batch = []; let length = 0;
+                while (missing.length && batch.length < 16 && length + missing[0].length <= 20000) {
+                    const text = missing.shift(); batch.push(text); length += text.length;
                 }
+                if (!batch.length) throw new Error('Text too long');
+                const response = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, texts: batch }), signal });
+                const result = await response.json();
+                if (current !== revision) return;
+                if (!response.ok || !Array.isArray(result.translations) || result.translations.length !== batch.length ||
+                    result.translations.some((text, index) => typeof text !== 'string' || !text.trim() ||
+                        [...batch[index].matchAll(/\{\d+\}/g)].some(match => !text.includes(match[0])))) throw new Error('Translation unavailable');
+                result.translations.forEach((text, index) => cache.set(batch[index], text));
             }
-            apply(list, target);
-            document.documentElement.lang = language = target;
+            apply(entries(), target);
             status.textContent = '';
         } catch {
-            apply(entries(), 'en');
-            document.documentElement.lang = language = 'en';
-            status.textContent = 'Translation unavailable. English is still available. / Traducción no disponible. Puede continuar en inglés.';
+            if (current !== revision) return;
+            apiDown = true;
+            apply(entries(), target);
+            status.textContent = notices[target];
         } finally {
-            picker.value = language; picker.disabled = false; running = false; observe();
-            if (dirty) { dirty = false; schedule(); }
+            if (current === revision) {
+                running = false; observe();
+                if (dirty) { dirty = false; schedule(); }
+            }
         }
     }
     picker.addEventListener('change', () => translate(picker.value));

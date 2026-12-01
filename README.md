@@ -195,7 +195,7 @@ because the database does not verify those facts; this local guard is not
 presented as proof that the AI API is configured. AI suggestions should still
 be checked against the displayed menu.
 
-New replies use the selected English/Spanish language. Existing chat messages
+New replies use the selected language from the ten supported options. Existing chat messages
 retain their original language with a matching `lang` attribute and are excluded
 from MyMemory translation to avoid sending private conversation text to another
 provider or translating replies twice. Clearing the conversation, completing
@@ -239,14 +239,15 @@ then simulate an unavailable weather endpoint and confirm ordering still works.
 
 ## Kiosk translation
 
-The kiosk and mobile ordering pages include an English/Español selector. They
-use MyMemory's free, anonymous translation endpoint through the backend. No key,
+The ordering pages include English, Spanish, Simplified Chinese, Vietnamese,
+Hindi, French, German, Portuguese, Japanese, and Korean. Spanish still uses MyMemory's free, anonymous translation endpoint
+through the backend. No key,
 account, card, or billing setup is needed. The app never calls Google or a paid
 translation endpoint. Restart/redeploy to use this integration.
 
 MyMemory documents a 5,000-character daily allowance for anonymous requests.
 If its allowance is exhausted, the service is unavailable, or a request fails,
-the page restores English and shows a bilingual notice. Ordering still works;
+the page keeps Spanish using built-in translations and shows a localized notice. Ordering still works;
 there is no automatic upgrade or paid fallback. This daily allowance can be
 restrictive during repeated testing or server restarts, which clear the cache.
 See [usage limits](https://mymemory.translated.net/doc/usagelimits.php) and
@@ -259,14 +260,25 @@ accessibility labels. It updates `<html lang>` and preserves the cart and
 canonical IDs/payment/customization values. Contact details, input values,
 receipt IDs/dates are excluded; numbers in other text are masked as placeholders.
 Translations are cached for 24 hours on the server and for the current page in
-the browser. A provider failure restores English without clearing the order.
+the browser. Built-in Spanish labels appear immediately while the API loads.
+If the API fails, times out, returns invalid text/placeholders, or reaches its
+quota, built-in labels remain available. Other languages use only the bundled
+`public/language-fallback.js` table and never call the translation API. All
+languages share the existing HTML/CSS and ordering logic; there are no duplicate
+screens or new dependencies. Known menu names, controls, and dynamic phrases
+have built-in translations. New manager-entered names, recipe ingredients, and
+unlisted text may remain English until translations are added to that table.
+Selecting English restores original text without clearing the order. The
+assistant requests replies in the selected language directly from Groq; private
+chat messages remain excluded from page translation.
 
 Run `npm test` for API validation, provider-contract, caching, and failure checks;
 these stub the provider and do not require a key. For live acceptance in Chrome,
 select Español on `/kiosk`, customize/add an item, switch to English and back,
 and confirm quantities/options/totals remain unchanged. Check dynamic errors and
 receipt labels using test orders. Finally test an unavailable provider and
-confirm English remains usable. Mark the API integration complete only after
+confirm Spanish labels remain available. Check the built-in languages (including French, German, Portuguese, Japanese,
+and Korean) with the translation endpoint blocked and switch back to English. Mark the API integration complete only after
 this walkthrough succeeds on the deployed application.
 
 ## Phone and email rewards

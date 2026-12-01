@@ -21,21 +21,22 @@
     const log = document.getElementById('assistant-log'), status = document.getElementById('assistant-status');
     const send = document.getElementById('assistant-send');
     let history = [], pending;
-    const language = () => document.documentElement.lang === 'es' ? 'es' : 'en';
+    const language = () => Object.hasOwn(window.shopLanguages?.languages || {}, document.documentElement.lang) ? document.documentElement.lang : 'en';
+    const copy = (text, lang) => window.shopLanguages?.translate(text, lang) || text;
     function addMessage(role, text, lang, items = []) {
         const entry = document.createElement('div'), paragraph = document.createElement('p');
         entry.className = `assistant-turn assistant-${role}`;
         entry.lang = lang;
-        paragraph.textContent = `${role === 'user' ? (lang === 'es' ? 'Usted' : 'You') : (lang === 'es' ? 'Asistente' : 'Assistant')}: ${text}`;
+        paragraph.textContent = `${copy(role === 'user' ? 'You' : 'Assistant', lang)}: ${text}`;
         entry.append(paragraph);
         items.forEach(item => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = `${item.name} · $${Number(item.price).toFixed(2)} · ${lang === 'es' ? 'Ver en el menú' : 'View in menu'}`;
+            button.textContent = `${item.name} · $${Number(item.price).toFixed(2)} · ${copy('View in menu', lang)}`;
             button.addEventListener('click', () => {
                 const target = document.querySelector(`.drink[data-id="${item.id}"]`);
                 if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus(); }
-                else status.textContent = lang === 'es' ? 'Actualice la página para ver el menú actual.' : 'Refresh the page to see the current menu.';
+                else status.textContent = copy('Refresh the page to see the current menu.', lang);
             });
             entry.append(button);
         });
@@ -53,7 +54,7 @@
         if (!text || text.length > 500 || pending) return;
         const controller = new AbortController(); pending = controller;
         send.disabled = true; input.disabled = true; status.lang = lang;
-        status.textContent = lang === 'es' ? 'Consultando el menú…' : 'Checking the menu…';
+        status.textContent = copy('Checking the menu…', lang);
         try {
             const response = await fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ message: text, history, language: lang }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
@@ -67,8 +68,8 @@
             input.value = ''; status.textContent = '';
         } catch (error) {
             if (pending !== controller) return;
-            status.textContent = error.message && !['TimeoutError', 'AbortError', 'TypeError', 'SyntaxError'].includes(error.name) ? error.message
-                : lang === 'es' ? 'El asistente no está disponible. Puede seguir usando el menú.' : 'The assistant is unavailable. You can still use the menu.';
+            status.textContent = error.message && !['TimeoutError', 'AbortError', 'TypeError', 'SyntaxError'].includes(error.name) ? copy(error.message, lang)
+                : copy('The assistant is unavailable. You can still use the menu.', lang);
         } finally {
             if (pending === controller) { pending = null; send.disabled = false; input.disabled = false; input.focus(); }
         }
