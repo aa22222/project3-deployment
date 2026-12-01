@@ -87,8 +87,8 @@ const editor = byId('drink-editor');
 const form = byId('drink-form');
 const toppingOptions = byId('topping-options');
 const toppingInputs = [...toppingOptions.querySelectorAll('[name="topping"]')];
-const wholeQuantity = form.elements.quantity;
-const subsetQuantity = form.elements.count;
+const wholeQuantity = { value: 1, max: 1000 };
+const subsetQuantity = { value: 1, max: 1 };
 const activeQuantity = () => form.elements.scope.value === 'some' ? subsetQuantity : wholeQuantity;
 const editorError = byId('editor-error');
 const undo = byId('undo-remove');
@@ -104,6 +104,7 @@ function openEditor(line, trigger) {
     editorFocusId = null;
     form.reset();
     wholeQuantity.value = line.quantity;
+    subsetQuantity.value = 1;
     subsetQuantity.max = line.quantity;
     byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
     const available = line.customizationOptions;
@@ -123,7 +124,7 @@ function openEditor(line, trigger) {
     byId('save-drink').textContent = line.lineId ? 'Save changes' : 'Add to order';
     updateEditor();
     editor.showModal();
-    (byId('edit-scope').hidden ? wholeQuantity : form.elements.scope[0]).focus();
+    (byId('edit-scope').hidden ? byId('drink-quantity-increase') : form.elements.scope[0]).focus();
 }
 
 function editorChoices() {
@@ -134,20 +135,29 @@ function editorChoices() {
 
 function updateEditor() {
     const subset = form.elements.scope.value === 'some';
-    byId('whole-quantity').hidden = wholeQuantity.disabled = subset;
-    byId('subset-quantity').hidden = subsetQuantity.disabled = !subset;
+    byId('whole-quantity').hidden = subset;
+    byId('subset-quantity').hidden = !subset;
     const quantity = activeQuantity();
-    byId('quantity-hint').textContent = `Enter a whole number from 1 to ${quantity.max}.`;
-    byId('item-total').textContent = quantity.validity.valid
-        ? money(unitCents({ ...draft, customizations: editorChoices() }) * quantity.valueAsNumber)
-        : '—';
-    for (const field of [wholeQuantity, subsetQuantity]) {
-        field.removeAttribute('aria-invalid');
-        field.setAttribute('aria-describedby', 'quantity-hint');
-    }
+    byId('drink-quantity').textContent = wholeQuantity.value;
+    byId('subset-count').textContent = subsetQuantity.value;
+    byId('drink-quantity-decrease').disabled = wholeQuantity.value <= 1;
+    byId('drink-quantity-increase').disabled = wholeQuantity.value >= wholeQuantity.max;
+    byId('subset-count-decrease').disabled = subsetQuantity.value <= 1;
+    byId('subset-count-increase').disabled = subsetQuantity.value >= subsetQuantity.max;
+    byId('quantity-hint').textContent = '';
+    byId('item-total').textContent = money(unitCents({ ...draft, customizations: editorChoices() }) * quantity.value);
     editorError.textContent = '';
 }
 
+for (const [id, quantity, delta] of [
+    ['drink-quantity-decrease', wholeQuantity, -1], ['drink-quantity-increase', wholeQuantity, 1],
+    ['subset-count-decrease', subsetQuantity, -1], ['subset-count-increase', subsetQuantity, 1]
+]) {
+    byId(id).addEventListener('click', () => {
+        quantity.value = Math.max(1, Math.min(quantity.max, quantity.value + delta));
+        updateEditor();
+    });
+}
 form.addEventListener('input', event => {
     if (event.target.name) updateEditor();
 });
@@ -165,15 +175,12 @@ form.addEventListener('submit', event => {
     event.preventDefault();
     if (!draft || placingOrder || checkoutAttempt) return;
     const quantity = activeQuantity();
-    const changes = { quantity: quantity.valueAsNumber, customizations: editorChoices() };
+    const changes = { quantity: quantity.value, customizations: editorChoices() };
     const result = !draft.lineId ? addLine(cart, { ...draft, ...changes }) :
         form.elements.scope.value === 'some' ? editSubset(cart, draft.lineId, changes.quantity, changes.customizations) :
         editWholeLine(cart, draft.lineId, changes);
     if (result.error === 'quantity') {
         editorError.textContent = byId('quantity-hint').textContent;
-        quantity.setAttribute('aria-invalid', 'true');
-        quantity.setAttribute('aria-describedby', 'editor-error');
-        quantity.focus();
         return;
     }
     if (result.error) {
