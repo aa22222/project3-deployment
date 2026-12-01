@@ -87,6 +87,34 @@ async function loadMenu() {
 async function renderOrderPage(req, res, view, pageTitle) {
     try {
         const menu = await loadMenu();
+        let cashierSuggestions = { pairings: [] };
+        if (pageTitle === 'Cashier') {
+            try {
+                const pairings = await pool.query(
+                    'SELECT a.menu_item_id AS first_id, b.menu_item_id AS second_id, ' +
+                    'a.item_name AS first_name, b.item_name AS second_name, ' +
+                    'oi.customizations AS first_customizations, oj.customizations AS second_customizations, ' +
+                    'COUNT(DISTINCT oi.order_id)::int AS orders ' +
+                    'FROM order_item oi JOIN menu_item a ON a.menu_item_id = oi.menu_item_id ' +
+                    'JOIN order_item oj ON oj.order_id = oi.order_id AND oj.menu_item_id > oi.menu_item_id ' +
+                    'JOIN menu_item b ON b.menu_item_id = oj.menu_item_id ' +
+                    'WHERE a.deleted_at IS NULL AND b.deleted_at IS NULL ' +
+                    'GROUP BY a.menu_item_id, b.menu_item_id, a.item_name, b.item_name, oi.customizations, oj.customizations ' +
+                    'ORDER BY orders DESC, first_name, second_name LIMIT 5'
+                );
+                cashierSuggestions = {
+                    pairings: pairings.rows.map(row => ({
+                        firstId: Number(row.first_id), secondId: Number(row.second_id),
+                        firstName: row.first_name, secondName: row.second_name,
+                        firstCustomizations: row.first_customizations ? row.first_customizations.split(', ') : [],
+                        secondCustomizations: row.second_customizations ? row.second_customizations.split(', ') : [],
+                        orders: Number(row.orders)
+                    }))
+                };
+            } catch (error) {
+                console.warn('Could not load cashier recommendations:', error.message);
+            }
+        }
         const menuItems = menu.menuItems.map(item => ({
             ...item,
             imageUrl: getMenuImage(item.item_name),
@@ -104,7 +132,8 @@ async function renderOrderPage(req, res, view, pageTitle) {
                     name: item.item_name,
                     basePrice: String(item.current_price),
                     customizationOptions: item.customizations
-                }))
+                })),
+                cashierSuggestions
             }).replace(/</g, '\\u003c'),
             kioskMenuCategories: [...categories.values()].filter(category => category.items.length > 0)
         });

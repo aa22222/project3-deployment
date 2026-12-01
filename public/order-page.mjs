@@ -14,6 +14,16 @@ let placingOrder = false;
 let checkoutAttempt;
 const bootstrap = JSON.parse(byId('order-bootstrap').textContent);
 const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]));
+if (bootstrap.mode === 'cashier') {
+    const suggestions = bootstrap.cashierSuggestions || { pairings: [] };
+    const pairingHost = byId('cashier-pairings');
+    const drinkWithCustomizations = (name, customizations) =>
+        `${escapeHtml(name)}${customizations.length ? ` (${customizations.map(escapeHtml).join(', ')})` : ''}`;
+    pairingHost.innerHTML = suggestions.pairings.map(pair =>
+        `<button type="button" class="cashier-suggestion" data-first-id="${pair.firstId}" data-second-id="${pair.secondId}"><span>${drinkWithCustomizations(pair.firstName, pair.firstCustomizations || [])} + ${drinkWithCustomizations(pair.secondName, pair.secondCustomizations || [])}</span><small>${pair.orders} orders</small></button>`
+    ).join('');
+    byId('cashier-recommendations-empty').hidden = suggestions.pairings.length > 0;
+}
 const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
 const paymentMethod = byId('payment-method');
 const notice = byId('notice');
@@ -53,6 +63,14 @@ categoryDisclosure?.addEventListener('focusout', event => {
 
 const search = byId('menu-search');
 const cards = [...document.querySelectorAll('.drink')];
+byId('cashier-pairings')?.addEventListener('click', event => {
+    const button = event.target.closest('[data-first-id]');
+    if (!button) return;
+    const firstId = Number(button.dataset.firstId), secondId = Number(button.dataset.secondId);
+    const inCart = new Set(cart.lines.map(line => line.menuItemId));
+    const targetId = inCart.has(firstId) ? secondId : inCart.has(secondId) ? firstId : firstId;
+    document.querySelector(`.drink[data-id="${targetId}"]`)?.click();
+});
 const categories = [...document.querySelectorAll('.kiosk-menu-category')];
 search.addEventListener('input', () => {
     const query = search.value.trim().toLocaleLowerCase();

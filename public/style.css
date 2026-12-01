@@ -452,6 +452,32 @@ aside {
   border-top: 1px solid var(--line);
 }
 
+.cashier-recommendations {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffaf0;
+}
+.cashier-recommendations h3 { margin: 0 0 10px; font-size: 1rem; }
+#cashier-pairings, #cashier-addons { display: grid; gap: 7px; margin-top: 7px; }
+.cashier-suggestion {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  background: white;
+  text-align: left;
+  cursor: pointer;
+}
+.cashier-suggestion:hover { border-color: var(--green-dark); }
+.cashier-suggestion small { color: var(--muted); white-space: nowrap; }
+
 .rewards-panel {
   margin-bottom: 20px;
   padding: 14px;
