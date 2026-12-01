@@ -23,7 +23,7 @@
 
     function syncControls() {
         document.querySelectorAll('select[data-text-scale]').forEach(select => select.value = preferences.textScale);
-        document.querySelectorAll('[data-display-contrast]').forEach(input => input.checked = preferences.contrast === 'high');
+        document.querySelectorAll('[data-display-contrast]').forEach(button => button.setAttribute('aria-pressed', String(preferences.contrast === 'high')));
     }
 
     function update(changes) {
@@ -40,9 +40,13 @@
         if (target.matches('select[data-text-scale]') && scales.includes(Number(target.value))) {
             update({ textScale: Number(target.value) });
         }
-        if (target.matches('[data-display-contrast]')) update({ contrast: target.checked ? 'high' : 'default' });
     });
     document.addEventListener('click', event => {
+        const contrast = event.target.closest('[data-display-contrast]');
+        if (contrast) {
+            update({ contrast: preferences.contrast === 'high' ? 'default' : 'high' });
+            return;
+        }
         const reset = event.target.closest('[data-display-reset]');
         if (reset) {
             update(defaults);

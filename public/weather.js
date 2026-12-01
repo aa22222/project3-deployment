@@ -19,7 +19,7 @@
             current.textContent = `${temperature(weather.current.temperature)} · ${weather.current.condition}`;
             const updated = document.createElement('p');
             updated.className = 'weather-updated';
-            updated.textContent = `Updated ${clock.format(new Date(weather.current.time * 1000))} · College Station time`;
+            updated.textContent = `Updated ${clock.format(new Date(weather.current.time * 1000))} · College Station Time`;
             const heading = document.createElement('p');
             heading.textContent = 'Next three hours';
             const list = document.createElement('ul');

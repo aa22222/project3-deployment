@@ -1966,7 +1966,7 @@ aside {
   top: 0;
   z-index: 21;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1976,13 +1976,75 @@ aside {
   box-shadow: 0 3px 10px rgb(46 40 38 / 8%);
 }
 .kiosk-sticky-tools .kiosk-category-tabs {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
-  max-height: min(30dvh, 10rem);
+  flex-wrap: nowrap;
+  max-height: none;
   padding: 4px;
-  overflow-y: auto;
+  overflow: visible;
   background: transparent;
   border: 0;
+}
+.kiosk-sticky-tools .order-preferences {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: .25rem .45rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.kiosk-sticky-tools .language-tools {
+  flex-wrap: nowrap;
+  gap: .2rem;
+  margin-inline-start: 0;
+}
+.kiosk-sticky-tools .order-preferences > label,
+.kiosk-sticky-tools #language-tools > label {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.kiosk-sticky-tools #language-tools select {
+  width: 6.25rem;
+  min-width: 0;
+  padding-inline: .25rem;
+}
+.kiosk-sticky-tools .kiosk-category-tabs a {
+  flex: 0 0 auto;
+  padding: .35em .45em;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+.kiosk-sticky-tools .language-icon {
+  display: grid;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+}
+.kiosk-sticky-tools .language-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.kiosk-sticky-tools .order-preferences :is(label, button, select) {
+  font-size: .85rem;
+}
+.kiosk-sticky-tools .display-contrast {
+  padding: .3em .55em;
+  color: #fff;
+  background: #7c2939;
+  border: 1px solid #7c2939;
+  border-radius: 8px;
+  transition: color .15s, background .15s, border-color .15s;
+}
+.kiosk-sticky-tools .display-contrast:hover {
+  color: #7c2939;
+  background: #fff;
+  border-color: #7c2939;
+}
+.kiosk-sticky-tools .display-contrast:focus-visible {
+  outline: 3px solid #b35426;
+  outline-offset: 2px;
 }
 .kiosk-category-disclosure { display: none; min-width: 0; }
 .kiosk-category-disclosure summary,
@@ -2283,6 +2345,18 @@ aside {
     overflow: visible;
   }
 }
+@media (max-width: 520px) {
+  .kiosk-sticky-tools { gap: 4px; padding-inline: 6px; }
+  .kiosk-sticky-tools .order-preferences { gap: 2px; }
+  .kiosk-sticky-tools .order-preferences :is(label, button, select) { font-size: .62rem; }
+  .kiosk-sticky-tools .order-preferences > label { gap: 2px; }
+  .kiosk-sticky-tools .order-preferences > button { padding: .2em .25em; }
+  .kiosk-sticky-tools .order-preferences label select { width: 3.5rem; padding-inline: .1rem; }
+  .kiosk-sticky-tools #language-tools select { width: 4.2rem; padding-inline: .1rem; }
+  .kiosk-sticky-tools .language-icon { flex-basis: 19px; width: 19px; }
+  .kiosk-sticky-tools .language-icon svg { width: 18px; height: 18px; }
+  .kiosk-sticky-tools .kiosk-category-disclosure summary { padding-inline: .25em; font-size: .7rem; }
+}
 
 /* Mobile uses the kiosk menu and cards with a persistent order shortcut. */
 .kiosk-page.mobile-page main {
@@ -2432,7 +2506,6 @@ dialog .display-preferences { padding-inline: 0; }
   border-radius: 4px;
 }
 .display-contrast { cursor: pointer; }
-.display-contrast input { width: 1em; height: 1em; accent-color: var(--green-dark); }
 
 :where(button, input:not([type="checkbox"], [type="radio"]), select, summary, .display-contrast) {
   min-height: 44px;
