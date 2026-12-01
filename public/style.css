@@ -388,15 +388,33 @@ aside {
 .quantity-label {
   font-weight: 700;
 }
-#drink-quantity,
-#subset-count {
-  display: block;
-  width: 100px;
+.quantity-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   margin-top: 8px;
-  padding: 10px;
-  font: inherit;
+}
+.quantity-stepper button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 1px solid #665c56;
   border-radius: 4px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+.quantity-stepper button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.quantity-stepper output {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 1.2rem;
+  font-weight: 700;
 }
 .order-page [hidden] {
   display: none !important;

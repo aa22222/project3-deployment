@@ -179,15 +179,6 @@
                 <label class="drink-option"><input type="radio" name="scope" value="all" checked> Edit all drinks on this line</label>
                 <label class="drink-option"><input type="radio" name="scope" value="some"> Change options for some drinks</label>
             </fieldset>
-            <div id="whole-quantity">
-                <label class="quantity-label" for="drink-quantity">Quantity</label>
-                <input id="drink-quantity" name="quantity" type="number" min="1" max="1000" step="1" value="1" required aria-describedby="quantity-hint">
-            </div>
-            <div id="subset-quantity" hidden>
-                <label class="quantity-label" for="subset-count">Number of drinks to change</label>
-                <input id="subset-count" name="count" type="number" min="1" step="1" value="1" required disabled aria-describedby="quantity-hint">
-            </div>
-            <p id="quantity-hint"></p>
             <fieldset id="topping-options">
                 <legend>Toppings</legend>
                 <% for (const [name, priceCents] of toppingPrices) { %>
@@ -204,6 +195,23 @@
                     </div>
                 </fieldset>
             <% } %>
+            <div id="whole-quantity">
+                <span class="quantity-label" id="whole-quantity-label">Quantity</span>
+                <div class="quantity-stepper" role="group" aria-labelledby="whole-quantity-label">
+                    <button id="drink-quantity-decrease" type="button" aria-label="Decrease quantity">−</button>
+                    <output id="drink-quantity" aria-live="polite">1</output>
+                    <button id="drink-quantity-increase" type="button" aria-label="Increase quantity">+</button>
+                </div>
+            </div>
+            <div id="subset-quantity" hidden>
+                <span class="quantity-label" id="subset-quantity-label">Number of drinks to change</span>
+                <div class="quantity-stepper" role="group" aria-labelledby="subset-quantity-label">
+                    <button id="subset-count-decrease" type="button" aria-label="Decrease number of drinks to change">−</button>
+                    <output id="subset-count" aria-live="polite">1</output>
+                    <button id="subset-count-increase" type="button" aria-label="Increase number of drinks to change">+</button>
+                </div>
+            </div>
+            <p id="quantity-hint"></p>
             <p id="editor-no-customizations" hidden>This item has no available customizations.</p>
             <p class="editor-total">Item total <output id="item-total" data-testid="item-total" aria-live="polite">$0.00</output></p>
             <p id="editor-error" role="alert"></p>
