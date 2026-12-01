@@ -43,7 +43,9 @@ test('staff pages redirect to sign-in and staff APIs reject anonymous requests',
     for (const path of ['/cashier', '/manager', '/manager/menu', '/manager/payroll', '/manager/x-report']) {
         const response = await fetch(`${base}${path}`, { redirect: 'manual' });
         assert.equal(response.status, 302, path);
-        assert.equal(response.headers.get('location'), `/login?returnTo=${encodeURIComponent(path)}`);
+        const destination = new URL(response.headers.get('location'), base);
+        assert.equal(destination.pathname, '/auth/google', path);
+        assert.equal(destination.searchParams.get('returnTo'), path);
     }
     for (const path of ['/api/menu/1', '/api/inventory/1']) {
         const response = await fetch(`${base}${path}`);
@@ -121,6 +123,12 @@ test('Google OAuth start uses a one-time state and rejects unsafe return destina
     assert.match(cookies, /google_oauth_state=.*HttpOnly/);
     assert.match(cookies, /staff_return_to=%2Fmanager/);
     assert.match(cookies, /SameSite=Lax/);
+
+    const directLogin = await fetch(`${base}/login?returnTo=%2Fcashier`, { redirect: 'manual' });
+    assert.equal(directLogin.status, 302);
+    const loginDestination = new URL(directLogin.headers.get('location'), base);
+    assert.equal(loginDestination.pathname, '/auth/google');
+    assert.equal(loginDestination.searchParams.get('returnTo'), '/cashier');
 
     const state = cookies.match(/google_oauth_state=([^;,]+)/)[1];
     const callback = await fetch(`${base}/auth/google/callback?state=incorrect&code=unused`, {
