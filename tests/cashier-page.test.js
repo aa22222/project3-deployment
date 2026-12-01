@@ -4,8 +4,8 @@ const { app, pool } = require('../index');
 
 test('all order routes expose the shared editor and safely serialize menu data', async t => {
     t.mock.method(pool, 'query', async () => ({
-        rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50' },
-            { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00' },
+        rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', is_seasonal: true },
+            { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00', is_seasonal: false },
             { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' }]
             .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
     }));
@@ -44,6 +44,15 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.match(page, /<dialog id="drink-editor"/);
         assert.match(page, /id="menu-search" type="search"/);
         assert.match(page, /id="category-8">Shop favorites/);
+        if (mode === 'kiosk') {
+            assert.match(page, /aria-label="Add Jasmine Tea for \$4\.50, seasonal item"/);
+            assert.match(page, /class="kiosk-seasonal-status">Seasonal<\/span>/);
+            assert.match(page, /aria-label="Add Mochi for \$3\.00"/);
+            assert.equal((page.match(/class="kiosk-seasonal-status"/g) || []).length, 1);
+            assert.doesNotMatch(page, /Not seasonal|not a seasonal item/);
+        } else {
+            assert.doesNotMatch(page, /kiosk-seasonal-status/);
+        }
         if (mode !== 'cashier') assert.match(page, /href="#kiosk-category-8"/);
     }
 });

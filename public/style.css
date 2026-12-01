@@ -2077,6 +2077,19 @@ aside {
   font-size: 1.12rem;
   line-height: 1.35;
 }
+.kiosk-page .kiosk-seasonal-status {
+  align-self: flex-start;
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  border: 1px solid #9b3c48;
+  border-left-width: 4px;
+  border-radius: 4px;
+  color: #61202d;
+  background: #f7eee2;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
 .kiosk-page .price {
   margin-top: auto;
   padding: 0;
@@ -2407,6 +2420,11 @@ html[data-contrast="high"] :is(.panel, .drink, .portal-card, .receipt-paper, .ki
 html[data-contrast="high"] :is(.price, .receipt-subtitle, .receipt-thanks, #editor-hint) { color: var(--muted); }
 html[data-contrast="high"] :is(button, .kiosk-category-nav a):not(:disabled) {
   border-color: var(--border);
+}
+html[data-contrast="high"] .kiosk-page .kiosk-seasonal-status {
+  color: #000;
+  background: #fff;
+  border-color: #000;
 }
 html[data-contrast="high"] :is(#submit, #save-drink, .kitchen-action) {
   color: #fff;
