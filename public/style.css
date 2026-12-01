@@ -1549,6 +1549,16 @@ aside {
   color: var(--green-dark);
   font-weight: 700;
 }
+.manager-refresh-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 7px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  color: var(--green-dark);
+  text-decoration: none;
+}
 .staff-session-control {
   display: flex;
   justify-content: flex-end;

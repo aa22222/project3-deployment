@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Boba Shop POS - Popular combinations</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/accessibility.js"></script>
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <%- include('partials/accessibility-controls') %>
+    <main class="manager-main" id="main-content" tabindex="-1">
+        <nav class="manager-tabs" aria-label="Manager sections">
+            <a class="manager-tab" href="/">Portal Hub</a>
+            <a class="manager-tab" href="/manager">Inventory</a>
+            <a class="manager-tab" href="/manager/menu">Menu</a>
+            <a class="manager-tab" href="/manager/combinations" aria-current="page">Popular combinations</a>
+            <a class="manager-tab" href="/manager/payroll">Payroll</a>
+            <a class="manager-tab" href="/manager/x-report">X-report</a>
+            <%- include('partials/staff-session') %>
+        </nav>
+        <section class="manager-overview">
+            <div class="manager-overview-copy">
+                <h2>Popular drink and topping combinations</h2>
+                <p>See which drinks are ordered with each topping to guide seasonal specials.</p>
+            </div>
+            <a class="manager-refresh-link" href="/manager/combinations">Refresh combinations</a>
+        </section>
+        <section class="panel manager-panel" aria-labelledby="combinations-heading">
+            <div class="manager-panel-heading">
+                <h2 id="combinations-heading">Top combinations</h2>
+                <span class="payroll-count"><%= combinations.length %> combinations</span>
+            </div>
+            <% if (error) { %>
+            <p class="payroll-message payroll-error" role="alert"><%= error %></p>
+            <% } else if (!combinations.length) { %>
+            <p class="payroll-empty" role="status">No drink and topping combinations have been recorded yet.</p>
+            <% } else { %>
+            <div class="payroll-table-wrap" role="region" aria-label="Popular drink and topping combinations" tabindex="0">
+                <table class="payroll-table">
+                    <thead><tr><th scope="col">Drink</th><th scope="col">Topping</th><th scope="col">Drinks sold</th><th scope="col">Orders</th></tr></thead>
+                    <tbody>
+                    <% combinations.forEach(combination => { %>
+                    <tr>
+                        <th scope="row"><%= combination.drink_name %></th>
+                        <td><%= combination.topping_name %></td>
+                        <td><%= combination.drinks_sold %></td>
+                        <td><%= combination.order_count %></td>
+                    </tr>
+                    <% }); %>
+                    </tbody>
+                </table>
+            </div>
+            <% } %>
+        </section>
+    </main>
+</body>
+</html>

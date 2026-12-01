@@ -156,6 +156,27 @@ app.get('/manager', async (req, res) => {
         res.status(500).render('manager', { inventory: [], error: 'Could not load inventory. Please refresh to try again.' });
     }
 });
+app.get('/manager/combinations', async (req, res) => {
+    try {
+        const combinations = (await pool.query(
+            'SELECT mi.item_name AS drink_name, COALESCE(topping.item_name, initcap(trim(c.customization))) AS topping_name, ' +
+            'SUM(oi.quantity)::int AS drinks_sold, COUNT(DISTINCT oi.order_id)::int AS order_count ' +
+            'FROM order_item oi JOIN menu_item mi ON mi.menu_item_id = oi.menu_item_id ' +
+            "CROSS JOIN LATERAL regexp_split_to_table(oi.customizations, ',\\s*') AS c(customization) " +
+            "LEFT JOIN inventory_item topping ON topping.item_type = 'topping' " +
+            'AND lower(topping.item_name) = lower(trim(c.customization)) ' +
+            "WHERE mi.deleted_at IS NULL AND (lower(trim(c.customization)) = 'boba' OR topping.inventory_item_id IS NOT NULL) " +
+            'GROUP BY mi.menu_item_id, mi.item_name, topping.inventory_item_id, topping.item_name, c.customization ' +
+            'ORDER BY drinks_sold DESC, order_count DESC, drink_name, topping_name LIMIT 20'
+        )).rows;
+        res.render('manager-combinations', { combinations, error: '' });
+    } catch (error) {
+        console.error('Could not load popular combinations:', error);
+        res.status(500).render('manager-combinations', {
+            combinations: [], error: 'Could not load popular combinations. Please refresh to try again.'
+        });
+    }
+});
 app.get('/manager/menu', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
