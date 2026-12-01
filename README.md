@@ -293,12 +293,30 @@ account. Separate accounts are not automatically merged.
 Use the names in `.env.example`; put real values in the git-ignored `.env`
 locally and in Render's **Environment** settings when deployed.
 
-For phone verification and rewards texts, configure an SMS-capable Twilio
-sender and these variables:
+For phone sign-in, open Twilio Console > Home > Identity > Send a verification
+(Try out Verify). Copy the `VA...` Service SID shown in the API request into:
 
 ```dotenv
 TWILIO_ACCOUNT_SID=your_account_sid
 TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_VERIFY_SERVICE_SID=VA_your_verify_service_sid
+```
+
+With a Verify Service SID set, the app uses Twilio Verify to send and check
+phone codes. No `TWILIO_FROM_NUMBER` is needed for this flow. Email keeps its
+existing Resend code flow. Trial testing is limited to verified recipients and
+the account's free SMS/Verify units and expiration. Keep the account on Trial;
+do not upgrade or add billing to test this feature. The app still enforces
+its five-minute challenge lifetime, five attempts, and resend limits. Successful
+sends have a ten-second resend cooldown; failed sends can be retried immediately.
+Concurrent sends to the same contact are blocked, and the overall limit remains
+20 send attempts per IP per 15 minutes. Replayed
+or unapproved codes cannot create a rewards session.
+
+For custom post-order rewards texts (or legacy SMS codes when no Verify SID
+is set), an SMS-capable Twilio sender is required:
+
+```dotenv
 TWILIO_FROM_NUMBER=your_twilio_number_in_plus_country_code_format
 ```
 
@@ -306,6 +324,23 @@ Complete the sender setup/registration required by Twilio for your account and
 destination. Trial accounts can restrict recipients. Keep Twilio's built-in
 STOP/HELP handling enabled. Provider acceptance is reported as **queued**, not
 guaranteed delivery. See [Twilio messaging setup](https://www.twilio.com/docs/messaging/api/message-resource).
+
+The current Twilio SMS trial only supports predefined message templates and
+verified recipients. Without Verify, this app sends its own random sign-in
+code, so the trial's generic `sms_2fa` template cannot replace that message:
+its code would not match the app's verification challenge. The trial
+sender shown in Console is not necessarily an owned number usable for custom
+messages. Do not upgrade or buy a number just to troubleshoot this setup.
+See [SMS trial restrictions](https://www.twilio.com/docs/usage/trials/try-out-sms).
+
+For failures, server logs record only the HTTP status and Twilio error code;
+phone numbers, credentials, codes, and provider message bodies are excluded.
+`572006` indicates unsupported trial content, `21606` a sender mismatch,
+`21608` an unverified recipient, `20003` authentication/permission failure,
+and `21610` an unsubscribed recipient. Customers receive a corresponding safe
+explanation and can use email. See the supported
+[Twilio Verify trial setup](https://www.twilio.com/docs/usage/trials/try-out-verify).
+Verify enables phone sign-in; it does not enable custom post-order rewards texts.
 
 For email verification, create a Resend API key and configure a verified sender:
 
