@@ -293,7 +293,10 @@ document.getElementById('submit').addEventListener('click', async () => {
         const result = await response.json();
         if (!response.ok) {
             checkoutAttempt = null;
-            if (response.status === 401) window.rewardsWidget.reset();
+            if (response.status === 401) {
+                window.rewardsWidget.reset({ forget: false });
+                window.rewardsWidget.resume();
+            }
             throw new Error(result.error || 'Could not submit the order.');
         }
         if (document.getElementById('receipt')) {
@@ -317,12 +320,13 @@ document.getElementById('submit').addEventListener('click', async () => {
         checkoutAttempt = null;
         cart = { ...cart, lines: [], lastRemovedLine: null };
         window.dispatchEvent(new Event('order-completed'));
-        window.rewardsWidget.reset();
+        window.rewardsWidget.reset({ afterCheckout: true, points: result.rewards?.points });
         paymentMethod.value = '';
         paymentMethod.removeAttribute('aria-invalid');
         paymentMethod.removeAttribute('aria-describedby');
         renderCart();
-        const rewardsNotice = result.rewards ? ` Earned ${result.rewards.pointsEarned} points. Balance: ${result.rewards.points}.${result.rewards.notification === 'queued' ? ' Reward text queued.' : result.rewards.notification === 'failed' ? ' Points saved; reward text could not be sent.' : ''}` : '';
+        const delivery = result.rewards?.notifications;
+        const rewardsNotice = result.rewards ? ` Earned ${result.rewards.pointsEarned} points. Balance: ${result.rewards.points}.${result.rewards.notification === 'queued' ? ' Reward text queued.' : result.rewards.notification === 'failed' ? ' Points saved; reward text could not be sent.' : ''}${delivery?.email === 'queued' ? ' Rewards email queued.' : delivery?.email === 'failed' ? ' Points saved; rewards email could not be sent.' : ''}` : '';
         showNotice(`Order #${result.orderId} submitted. Total: $${result.total}. Payment: ${result.paymentMethod}.${rewardsNotice}`);
     } catch (error) {
         showNotice(checkoutAttempt ? 'The order status is uncertain. Tap Retry order to check the same order before making changes.' : error.message);

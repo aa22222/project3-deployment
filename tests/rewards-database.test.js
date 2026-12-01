@@ -18,7 +18,7 @@ test('PostgreSQL rewards and order ledger roll back together; notification failu
         await client.query(schema.slice(schema.indexOf('CREATE TABLE IF NOT EXISTS rewards_customer'), schema.indexOf('CREATE TABLE IF NOT EXISTS kitchen_order_status')));
         await client.query('CREATE TEMP TABLE inventory_item (quantity NUMERIC CHECK (quantity >= 0))');
         await client.query('INSERT INTO inventory_item VALUES (1)');
-        let code, failDelivery = false;
+        let code, failDelivery = false, deviceCookie = '';
         const rewards = createRewards({ pool: client, deliver: async (_contact, text) => {
             if (failDelivery) throw new Error('Test delivery failure');
             code = text.match(/\b\d{6}\b/)[0];
@@ -27,13 +27,18 @@ test('PostgreSQL rewards and order ledger roll back together; notification failu
         await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
         const base = `http://127.0.0.1:${server.address().port}/rewards`;
         async function post(path, body) {
-            const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: deviceCookie }, body: JSON.stringify(body) });
             assert.equal(response.status, 200);
+            if (response.headers.get('set-cookie')) deviceCookie = response.headers.get('set-cookie').split(';')[0];
             return response.json();
         }
         const challenge = await post('/code', { contact: '+12025550199', smsOptIn: true });
         assert.deepEqual(Object.keys(challenge), ['challengeId']);
-        const { token } = await post('/verify', { challengeId: challenge.challengeId, code });
+        const { token } = await post('/verify', { challengeId: challenge.challengeId, code, mode: 'mobile', remember: true });
+        const device = (await client.query('SELECT token_hash FROM rewards_device')).rows[0];
+        assert.match(device.token_hash, /^[a-f0-9]{64}$/);
+        assert.notEqual(device.token_hash, deviceCookie.split('=')[1]);
+        assert.equal((await post('/mobile/resume', {})).remembered, true);
         const purchase = await rewards.prepareOrder(token, false, 5489, client);
         await client.query('INSERT INTO customer_order VALUES (1)');
         await rewards.completeOrder(purchase, 1, client);
@@ -60,6 +65,9 @@ test('PostgreSQL rewards and order ledger roll back together; notification failu
         failDelivery = true;
         assert.equal((await rewards.orderResult(redeemed, 2)).notification, 'failed');
         assert.equal(Number((await client.query('SELECT points FROM rewards_customer')).rows[0].points), 8);
+        await post('/mobile/forget', { token });
+        assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM rewards_device')).rows[0].count, 0);
+        await assert.rejects(rewards.prepareOrder(token, false, 998, client), error => error.status === 401);
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         if (client) { await client.query('ROLLBACK').catch(() => {}); client.release(); }

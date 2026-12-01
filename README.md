@@ -283,10 +283,19 @@ account. Separate accounts are not automatically merged.
 - Reward texts are optional and require a verified phone and explicit opt-in.
   Customers can turn them off in the rewards panel or reply STOP to texts.
 - Receipts include the discount, earned/redeemed points, and remaining balance.
-- Checkout clears the member from the shared screen. Codes expire after five
+- Checkout clears the member from cashier and kiosk screens. Mobile ordering
+  keeps the verified member during the current 30-minute session. On a personal
+  mobile device, the optional **Remember this personal device** checkbox restores
+  sign-in for 30 days without another code, including after a server restart.
+  This uses a random HttpOnly, SameSite=Strict cookie scoped to the mobile rewards
+  API and a hashed, expiring database record; no token is saved in localStorage.
+  **Sign out and forget this device** revokes it. Never opt in on a shared device.
+  Production cookies use Secure; set `NODE_ENV=production` on Render.
+- Codes expire after five
   minutes and five failed attempts; sign-in tokens expire after 30 minutes.
-  Codes and tokens are kept in server memory, so restarting requires sign-in
-  again. PostgreSQL retains accounts, balances, and order history.
+  Verification challenges and short-lived session tokens are kept in memory;
+  restarting requires sign-in again unless the personal device was remembered.
+  PostgreSQL retains device-token hashes, accounts, balances, and order history.
 
 ### Real messages and deployment
 
@@ -350,13 +359,17 @@ REWARDS_EMAIL_FROM=Boba Shop Rewards <rewards@your-verified-domain.example>
 ```
 
 See [Resend sending documentation](https://resend.com/docs/api-reference/emails/send-email).
-Email provides verification codes; post-order reward updates use opted-in SMS.
+Email provides verification codes and an activity update after each rewards order
+for accounts with a verified email, including accounts signed in by phone after
+linking an email. Updates include the order number, points earned and redeemed,
+and remaining balance. SMS updates remain opt-in; Verify does not remove the
+trial's custom-message restrictions. Email and SMS delivery are independent.
 An unavailable provider reports an error instead of exposing a verification
 code. Customers can still check out without rewards. A failed reward text
 does not undo a successful order or point balance.
 
 Run `npm start` for database mode. Startup adds `rewards_customer` and
-`rewards_activity`; no existing orders are backfilled. Points, discounts,
+`rewards_activity` and `rewards_device`; no existing orders are backfilled. Points, discounts,
 order records, and inventory deductions share one transaction. Texts are
 requested only after the transaction commits.
 

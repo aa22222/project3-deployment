@@ -61,6 +61,13 @@ CREATE TABLE IF NOT EXISTS rewards_customer (
     CHECK (phone IS NOT NULL OR email IS NOT NULL)
 );
 
+-- Only a hash of the personal-device cookie is stored; shared screens never use it.
+CREATE TABLE IF NOT EXISTS rewards_device (
+    token_hash TEXT PRIMARY KEY,
+    customer_id BIGINT NOT NULL REFERENCES rewards_customer(customer_id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
 -- One entry per order; written in the same transaction as inventory and points.
 CREATE TABLE IF NOT EXISTS rewards_activity (
     order_id BIGINT PRIMARY KEY REFERENCES customer_order(order_id),
