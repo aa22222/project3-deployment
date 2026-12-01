@@ -27,7 +27,11 @@ const toppingPrices = new Map([
     ['Grass Jelly', 99],
     ['Coconut Jelly', 99]
 ]);
-const drinkCustomizations = [...toppingPrices.keys(), 'Less ice', 'More ice', 'Less sweet'];
+const drinkLevels = Object.fromEntries(['ice', 'sweetness'].map(name => [
+    name, [100, 50, 25, 0].map(percent => `${percent}% ${name}`)
+]));
+const levelOptions = Object.values(drinkLevels);
+const drinkCustomizations = [...toppingPrices.keys(), ...levelOptions.flat()];
 function getAvailableCustomizations(itemName) {
     const name = String(itemName).toLowerCase();
     const isFood = /\b(mochi|soup|pie|cake|cookie|pastry|sandwich|salad|snack)\b/.test(name);
@@ -106,9 +110,11 @@ async function renderOrderPage(req, res, view, pageTitle) {
             menuItems,
             pageTitle,
             toppingPrices,
+            drinkLevels,
             orderBootstrap: JSON.stringify({
                 mode: pageTitle === 'Cashier' ? 'cashier' : pageTitle === 'Customer Kiosk' ? 'kiosk' : 'mobile',
                 toppingPrices: [...toppingPrices],
+                drinkLevels,
                 menuItems: menuItems.map(item => ({
                     menuItemId: Number(item.menu_item_id),
                     name: item.item_name,
@@ -468,7 +474,7 @@ app.post('/orders', async (req, res) => {
             if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
                 customizations.some(value => !allowedCustomizations.has(value)) ||
                 new Set(customizations).size !== customizations.length ||
-                (customizations.includes('Less ice') && customizations.includes('More ice'))) {
+                levelOptions.some(options => customizations.filter(value => options.includes(value)).length > 1)) {
                 throw new Error('One or more order items are invalid. Refresh the page and try again.');
             }
             const toppingCents = customizations.reduce((sum, name) => sum + (toppingPrices.get(name) ?? 0), 0);

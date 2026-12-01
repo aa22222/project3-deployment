@@ -14,6 +14,8 @@ let placingOrder = false;
 let checkoutAttempt;
 const bootstrap = JSON.parse(byId('order-bootstrap').textContent);
 const toppingPrices = new Map(bootstrap.toppingPrices);
+const drinkLevels = Object.entries(bootstrap.drinkLevels);
+const levelOptions = Object.values(bootstrap.drinkLevels);
 const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]));
 const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
 const paymentMethod = byId('payment-method');
@@ -103,8 +105,6 @@ function openEditor(line, trigger) {
     form.reset();
     wholeQuantity.value = line.quantity;
     subsetQuantity.max = line.quantity;
-    form.elements.ice.value = line.customizations.find(value => value.endsWith('ice')) || '';
-    form.elements.sweetness.value = line.customizations.includes('Less sweet') ? 'Less sweet' : '';
     byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
     const available = line.customizationOptions;
     for (const input of toppingInputs) {
@@ -112,8 +112,11 @@ function openEditor(line, trigger) {
         input.checked = line.customizations.includes(input.value);
     }
     toppingOptions.hidden = toppingInputs.every(input => input.disabled);
-    byId('ice-options').hidden = !available.includes('Less ice') && !available.includes('More ice');
-    byId('sweetness-options').hidden = !available.includes('Less sweet');
+    for (const [name, options] of drinkLevels) {
+        const fieldset = byId(`${name}-options`);
+        fieldset.hidden = fieldset.disabled = !options.some(value => available.includes(value));
+        form.elements[name].value = line.customizations.find(value => options.includes(value)) ?? options[0];
+    }
     byId('editor-no-customizations').hidden = available.length > 0;
     byId('editor-title').textContent = `Customize ${line.name}`;
     byId('editor-price').textContent = money(line.basePriceCents);
@@ -125,7 +128,7 @@ function openEditor(line, trigger) {
 
 function editorChoices() {
     const toppings = toppingInputs.filter(input => !input.disabled && input.checked).map(input => input.value);
-    return [...toppings, form.elements.ice.value, form.elements.sweetness.value]
+    return [...toppings, ...drinkLevels.map(([name]) => form.elements[name].value)]
         .filter(value => draft.customizationOptions.includes(value));
 }
 
@@ -194,7 +197,7 @@ for (const card of cards) {
         }
         openEditor({
             menuItemId: item.menuItemId, name: item.name, basePriceCents, quantity: 1,
-            customizations: [], customizationOptions: item.customizationOptions, toppingPrices
+            customizations: [], customizationOptions: item.customizationOptions, toppingPrices, levelOptions
         }, card);
     });
 }

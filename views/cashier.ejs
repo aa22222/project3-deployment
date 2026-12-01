@@ -193,17 +193,16 @@
                     <label class="drink-option"><input name="topping" value="<%= name %>" type="checkbox"> <%= name === 'Boba' ? 'Add boba' : name %> (+$<%= (priceCents / 100).toFixed(2) %> per drink)</label>
                 <% } %>
             </fieldset>
-            <fieldset id="ice-options">
-                <legend>Ice level</legend>
-                <label class="drink-option"><input type="radio" name="ice" value="" checked> Regular ice</label>
-                <label class="drink-option"><input type="radio" name="ice" value="Less ice"> Less ice</label>
-                <label class="drink-option"><input type="radio" name="ice" value="More ice"> More ice</label>
-            </fieldset>
-            <fieldset id="sweetness-options">
-                <legend>Sweetness</legend>
-                <label class="drink-option"><input type="radio" name="sweetness" value="" checked> Regular sweetness</label>
-                <label class="drink-option"><input type="radio" name="sweetness" value="Less sweet"> Less sweet</label>
-            </fieldset>
+            <% for (const [name, legend] of [['ice', 'Ice level'], ['sweetness', 'Sweetness']]) { %>
+                <fieldset id="<%= name %>-options">
+                    <legend><%= legend %></legend>
+                    <div class="drink-level-options">
+                        <% for (const [index, value] of drinkLevels[name].entries()) { %>
+                            <label class="drink-option"><input type="radio" name="<%= name %>" value="<%= value %>"<%= index === 0 ? ' checked' : '' %>> <%= value.split(' ')[0] %></label>
+                        <% } %>
+                    </div>
+                </fieldset>
+            <% } %>
             <p id="editor-no-customizations" hidden>This item has no available customizations.</p>
             <p class="editor-total">Item total <output id="item-total" data-testid="item-total" aria-live="polite">$0.00</output></p>
             <p id="editor-error" role="alert"></p>

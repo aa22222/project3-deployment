@@ -31,7 +31,12 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.match(html, /<h2 tabindex="-1" id="receipt-title">Boba Shop<\/h2>/);
     assert.match(html, /<dialog id="drink-editor"/);
     const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
-    assert.ok(html.includes(`data-customizations="${[...toppings, 'Less ice', 'More ice', 'Less sweet'].join('|')}"`));
+    const levels = {
+        ice: ['100% ice', '50% ice', '25% ice', '0% ice'],
+        sweetness: ['100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
+    };
+    const options = [...toppings, ...Object.values(levels).flat()];
+    assert.ok(html.includes(`data-customizations="${options.join('|')}"`));
     assert.match(html, /data-name="Mochi"[^>]+data-customizations=""/);
     assert.doesNotMatch(html, /window\.prompt\(/);
     assert.doesNotMatch(html, /id="weather-data"/);
@@ -42,9 +47,15 @@ test('all order routes expose the shared editor and safely serialize menu data',
         const data = JSON.parse(bootstrap[1]);
         assert.equal(data.mode, mode);
         assert.deepEqual(data.toppingPrices, toppings.map(name => [name, 99]));
-        assert.deepEqual(data.menuItems[0].customizationOptions, [...toppings, 'Less ice', 'More ice', 'Less sweet']);
+        assert.deepEqual(data.drinkLevels, levels);
+        assert.deepEqual(data.menuItems[0].customizationOptions, options);
         assert.deepEqual(data.menuItems[1].customizationOptions, []);
         for (const name of toppings) assert.ok(page.includes(`name="topping" value="${name}" type="checkbox"`));
+        for (const [name, values] of Object.entries(levels)) {
+            for (const [index, value] of values.entries()) {
+                assert.ok(page.includes(`name="${name}" value="${value}"${index === 0 ? ' checked' : ''}>`));
+            }
+        }
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
@@ -88,14 +99,20 @@ test('checkout charges each topping per drink and saves all selected options', a
     await new Promise(resolve => server.once('listening', resolve));
     t.after(() => new Promise(resolve => server.close(resolve)));
 
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/orders`, {
+    const submitOrder = customizations => fetch(`http://127.0.0.1:${server.address().port}/orders`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             paymentMethod: 'Cash',
-            items: [{ menuItemId: 1, quantity: 2, customizations: ['Lychee Jelly', 'Boba', 'Less ice'] }]
+            items: [{ menuItemId: 1, quantity: 2, customizations }]
         })
     });
+    for (const customizations of [['100% ice', '0% ice'], ['100% sweetness', '25% sweetness']]) {
+        assert.equal((await submitOrder(customizations)).status, 400);
+    }
+    assert.deepEqual(inserts, []);
+
+    const response = await submitOrder(['Lychee Jelly', 'Boba', '50% ice', '0% sweetness']);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).subtotal, '12.96');
-    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Lychee Jelly, Boba, Less ice']]);
+    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Lychee Jelly, Boba, 50% ice, 0% sweetness']]);
 });

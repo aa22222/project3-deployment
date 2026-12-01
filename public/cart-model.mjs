@@ -16,9 +16,9 @@ const toppingCents = (names, prices) => names.reduce((sum, name) => sum + (price
 export const unitCents = line => line.basePriceCents + toppingCents(line.customizations, line.toppingPrices);
 export const getTotalCents = state => state.lines.reduce((total, line) => total + line.quantity * unitCents(line), 0);
 
-function normalize(values, allowed = []) {
+function normalize(values, { customizationOptions: allowed = [], levelOptions = [] }) {
     if (!Array.isArray(values) || values.some(value => !allowed.includes(value)) ||
-        (values.includes('Less ice') && values.includes('More ice'))) return null;
+        levelOptions.some(options => values.filter(value => options.includes(value)).length > 1)) return null;
     return allowed.filter(option => values.includes(option));
 }
 
@@ -37,7 +37,7 @@ function replace(state, position, line) {
 
 export function addLine(state, draft) {
     if (!validQuantity(draft.quantity)) return fail(state, 'quantity');
-    const customizations = normalize(draft.customizations, draft.customizationOptions);
+    const customizations = normalize(draft.customizations, draft);
     if (!customizations) return fail(state, 'options');
     if (!Number.isSafeInteger(draft.menuItemId) || draft.menuItemId < 1 || draft.basePriceCents === null ||
         !Number.isSafeInteger(draft.basePriceCents) || draft.basePriceCents < 0 ||
@@ -50,7 +50,7 @@ export function editWholeLine(state, lineId, { quantity, customizations }) {
     if (position < 0) return fail(state, 'missingLine');
     if (!validQuantity(quantity)) return fail(state, 'quantity');
     const line = state.lines[position];
-    const normalized = normalize(customizations, line.customizationOptions);
+    const normalized = normalize(customizations, line);
     if (!normalized) return fail(state, 'options');
     return replace(state, position, { ...line, quantity, customizations: normalized });
 }
@@ -60,7 +60,7 @@ export function editSubset(state, lineId, count, customizations) {
     if (position < 0) return fail(state, 'missingLine');
     const line = state.lines[position];
     if (!validQuantity(count, line.quantity)) return { ...fail(state, 'quantity'), max: line.quantity };
-    const normalized = normalize(customizations, line.customizationOptions);
+    const normalized = normalize(customizations, line);
     if (!normalized) return fail(state, 'options');
     if (normalized.join() === line.customizations.join()) return { state, lineId, unchanged: true };
     if (count === line.quantity) return replace(state, position, { ...line, customizations: normalized });
