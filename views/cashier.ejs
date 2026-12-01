@@ -189,7 +189,9 @@
             <p id="quantity-hint"></p>
             <fieldset id="topping-options">
                 <legend>Toppings</legend>
-                <label class="drink-option"><input id="drink-boba" name="boba" type="checkbox"> Add boba (+$0.99 per drink)</label>
+                <% for (const [name, priceCents] of toppingPrices) { %>
+                    <label class="drink-option"><input name="topping" value="<%= name %>" type="checkbox"> <%= name === 'Boba' ? 'Add boba' : name %> (+$<%= (priceCents / 100).toFixed(2) %> per drink)</label>
+                <% } %>
             </fieldset>
             <fieldset id="ice-options">
                 <legend>Ice level</legend>

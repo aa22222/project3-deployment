@@ -1,6 +1,5 @@
 export const createCart = () => ({ lines: [], nextId: 1, lastRemovedLine: null });
 
-const options = ['Boba', 'Less ice', 'More ice', 'Less sweet'];
 const payments = ['Cash', 'Card', 'Mobile pay'];
 const fail = (state, error) => ({ state, error });
 const validQuantity = (quantity, max = 1000) =>
@@ -10,16 +9,17 @@ export function parsePriceCents(price) {
     const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(price));
     if (!match) return null;
     const cents = Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'));
-    return Number.isSafeInteger((cents + 99) * 1000) ? cents : null;
+    return Number.isSafeInteger(cents * 1000) ? cents : null;
 }
 
-export const unitCents = line => line.basePriceCents + (line.customizations.includes('Boba') ? 99 : 0);
+const toppingCents = (names, prices) => names.reduce((sum, name) => sum + (prices?.get(name) ?? 0), 0);
+export const unitCents = line => line.basePriceCents + toppingCents(line.customizations, line.toppingPrices);
 export const getTotalCents = state => state.lines.reduce((total, line) => total + line.quantity * unitCents(line), 0);
 
-function normalize(values, allowed = options) {
-    if (!Array.isArray(values) || values.some(value => !options.includes(value) || !allowed.includes(value)) ||
+function normalize(values, allowed = []) {
+    if (!Array.isArray(values) || values.some(value => !allowed.includes(value)) ||
         (values.includes('Less ice') && values.includes('More ice'))) return null;
-    return options.filter(option => values.includes(option));
+    return allowed.filter(option => values.includes(option));
 }
 
 function insert(state, line, position = state.lines.length) {
@@ -41,7 +41,7 @@ export function addLine(state, draft) {
     if (!customizations) return fail(state, 'options');
     if (!Number.isSafeInteger(draft.menuItemId) || draft.menuItemId < 1 || draft.basePriceCents === null ||
         !Number.isSafeInteger(draft.basePriceCents) || draft.basePriceCents < 0 ||
-        !Number.isSafeInteger((draft.basePriceCents + 99) * 1000)) return fail(state, 'menuItem');
+        !Number.isSafeInteger((draft.basePriceCents + toppingCents(draft.customizationOptions ?? [], draft.toppingPrices)) * 1000)) return fail(state, 'menuItem');
     return insert(state, { ...draft, customizations });
 }
 

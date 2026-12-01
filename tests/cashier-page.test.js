@@ -30,7 +30,8 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.match(html, /id="notice" role="status" aria-live="polite" aria-atomic="true"/);
     assert.match(html, /<h2 tabindex="-1" id="receipt-title">Boba Shop<\/h2>/);
     assert.match(html, /<dialog id="drink-editor"/);
-    assert.match(html, /data-name="Jasmine Tea"[^>]+data-customizations="Boba\|Less ice\|More ice\|Less sweet"/);
+    const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
+    assert.ok(html.includes(`data-customizations="${[...toppings, 'Less ice', 'More ice', 'Less sweet'].join('|')}"`));
     assert.match(html, /data-name="Mochi"[^>]+data-customizations=""/);
     assert.doesNotMatch(html, /window\.prompt\(/);
     assert.doesNotMatch(html, /id="weather-data"/);
@@ -40,6 +41,10 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.ok(bootstrap);
         const data = JSON.parse(bootstrap[1]);
         assert.equal(data.mode, mode);
+        assert.deepEqual(data.toppingPrices, toppings.map(name => [name, 99]));
+        assert.deepEqual(data.menuItems[0].customizationOptions, [...toppings, 'Less ice', 'More ice', 'Less sweet']);
+        assert.deepEqual(data.menuItems[1].customizationOptions, []);
+        for (const name of toppings) assert.ok(page.includes(`name="topping" value="${name}" type="checkbox"`));
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
@@ -61,4 +66,36 @@ test('all order routes expose the shared editor and safely serialize menu data',
         }
         if (mode !== 'cashier') assert.match(page, /href="#kiosk-category-8"/);
     }
+});
+
+test('checkout charges each topping per drink and saves all selected options', async t => {
+    const inserts = [];
+    t.mock.method(pool, 'connect', async () => ({
+        async query(sql, values) {
+            if (sql.includes('FROM menu_item WHERE')) {
+                return { rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50' }] };
+            }
+            if (sql.includes('MAX(order_id)')) return { rows: [{ order_id: 1, order_item_id: 1 }] };
+            if (sql.startsWith('INSERT')) inserts.push(values);
+            if (sql.includes('FROM menu_item_ingredient')) {
+                return { rowCount: 1, rows: [{ inventory_item_id: 4, quantity_required: '1' }] };
+            }
+            return { rowCount: 1 };
+        },
+        release() {}
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/orders`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            paymentMethod: 'Cash',
+            items: [{ menuItemId: 1, quantity: 2, customizations: ['Lychee Jelly', 'Boba', 'Less ice'] }]
+        })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).subtotal, '12.96');
+    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Lychee Jelly, Boba, Less ice']]);
 });

@@ -2,16 +2,20 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const model = import('../public/cart-model.mjs');
-const tea = { menuItemId: 1, name: 'Classic Milk Tea', basePriceCents: 499, quantity: 2, customizations: [] };
+const tea = {
+    menuItemId: 1, name: 'Classic Milk Tea', basePriceCents: 499, quantity: 2, customizations: [],
+    customizationOptions: ['Boba', 'Grass Jelly', 'Less ice', 'More ice', 'Less sweet'],
+    toppingPrices: new Map([['Boba', 99], ['Grass Jelly', 99]])
+};
 
-test('partial edit inserts a new line and charges Boba only on the changed drink', async () => {
+test('partial edit charges for every selected topping on the changed drink', async () => {
     const { createCart, addLine, editSubset, getTotalCents } = await model;
     const original = addLine(createCart(), tea);
-    const changed = editSubset(original.state, original.lineId, 1, ['Boba']);
+    const changed = editSubset(original.state, original.lineId, 1, ['Grass Jelly', 'Boba']);
     assert.deepEqual(changed.state.lines.map(line => [line.lineId, line.quantity, line.customizations]), [
-        [original.lineId, 1, []], [changed.lineId, 1, ['Boba']]
+        [original.lineId, 1, []], [changed.lineId, 1, ['Boba', 'Grass Jelly']]
     ]);
-    assert.equal(getTotalCents(changed.state), 1097);
+    assert.equal(getTotalCents(changed.state), 1196);
     assert.equal(original.state.lines[0].quantity, 2);
 });
 

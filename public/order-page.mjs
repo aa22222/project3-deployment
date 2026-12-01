@@ -13,6 +13,7 @@ let cart = createCart();
 let placingOrder = false;
 let checkoutAttempt;
 const bootstrap = JSON.parse(byId('order-bootstrap').textContent);
+const toppingPrices = new Map(bootstrap.toppingPrices);
 const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]));
 const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
 const paymentMethod = byId('payment-method');
@@ -82,6 +83,8 @@ search.addEventListener('input', () => {
 
 const editor = byId('drink-editor');
 const form = byId('drink-form');
+const toppingOptions = byId('topping-options');
+const toppingInputs = [...toppingOptions.querySelectorAll('[name="topping"]')];
 const wholeQuantity = form.elements.quantity;
 const subsetQuantity = form.elements.count;
 const activeQuantity = () => form.elements.scope.value === 'some' ? subsetQuantity : wholeQuantity;
@@ -100,12 +103,15 @@ function openEditor(line, trigger) {
     form.reset();
     wholeQuantity.value = line.quantity;
     subsetQuantity.max = line.quantity;
-    form.elements.boba.checked = line.customizations.includes('Boba');
     form.elements.ice.value = line.customizations.find(value => value.endsWith('ice')) || '';
     form.elements.sweetness.value = line.customizations.includes('Less sweet') ? 'Less sweet' : '';
     byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
     const available = line.customizationOptions;
-    byId('topping-options').hidden = !available.includes('Boba');
+    for (const input of toppingInputs) {
+        input.closest('label').hidden = input.disabled = !available.includes(input.value);
+        input.checked = line.customizations.includes(input.value);
+    }
+    toppingOptions.hidden = toppingInputs.every(input => input.disabled);
     byId('ice-options').hidden = !available.includes('Less ice') && !available.includes('More ice');
     byId('sweetness-options').hidden = !available.includes('Less sweet');
     byId('editor-no-customizations').hidden = available.length > 0;
@@ -118,7 +124,8 @@ function openEditor(line, trigger) {
 }
 
 function editorChoices() {
-    return [form.elements.boba.checked ? 'Boba' : '', form.elements.ice.value, form.elements.sweetness.value]
+    const toppings = toppingInputs.filter(input => !input.disabled && input.checked).map(input => input.value);
+    return [...toppings, form.elements.ice.value, form.elements.sweetness.value]
         .filter(value => draft.customizationOptions.includes(value));
 }
 
@@ -187,7 +194,7 @@ for (const card of cards) {
         }
         openEditor({
             menuItemId: item.menuItemId, name: item.name, basePriceCents, quantity: 1,
-            customizations: [], customizationOptions: item.customizationOptions
+            customizations: [], customizationOptions: item.customizationOptions, toppingPrices
         }, card);
     });
 }

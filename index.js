@@ -19,7 +19,15 @@ function getMenuImage(itemName) {
         .find(file => fs.existsSync(path.join(__dirname, 'public', 'images', 'menu', file)));
     return filename ? `/images/menu/${filename}` : null;
 }
-const drinkCustomizations = ['Boba', 'Less ice', 'More ice', 'Less sweet'];
+const toppingPrices = new Map([
+    ['Boba', 99],
+    ['Lychee Jelly', 99],
+    ['Mango Popping Boba', 99],
+    ['Pudding', 99],
+    ['Grass Jelly', 99],
+    ['Coconut Jelly', 99]
+]);
+const drinkCustomizations = [...toppingPrices.keys(), 'Less ice', 'More ice', 'Less sweet'];
 function getAvailableCustomizations(itemName) {
     const name = String(itemName).toLowerCase();
     const isFood = /\b(mochi|soup|pie|cake|cookie|pastry|sandwich|salad|snack)\b/.test(name);
@@ -97,8 +105,10 @@ async function renderOrderPage(req, res, view, pageTitle) {
         res.render(view, {
             menuItems,
             pageTitle,
+            toppingPrices,
             orderBootstrap: JSON.stringify({
                 mode: pageTitle === 'Cashier' ? 'cashier' : pageTitle === 'Customer Kiosk' ? 'kiosk' : 'mobile',
+                toppingPrices: [...toppingPrices],
                 menuItems: menuItems.map(item => ({
                     menuItemId: Number(item.menu_item_id),
                     name: item.item_name,
@@ -136,9 +146,10 @@ app.get('/manager/combinations', async (req, res) => {
             "CROSS JOIN LATERAL regexp_split_to_table(oi.customizations, ',\\s*') AS c(customization) " +
             "LEFT JOIN inventory_item topping ON topping.item_type = 'topping' " +
             'AND lower(topping.item_name) = lower(trim(c.customization)) ' +
-            "WHERE mi.deleted_at IS NULL AND (lower(trim(c.customization)) = 'boba' OR topping.inventory_item_id IS NOT NULL) " +
+            'WHERE mi.deleted_at IS NULL AND (lower(trim(c.customization)) = ANY($1::text[]) OR topping.inventory_item_id IS NOT NULL) ' +
             'GROUP BY mi.menu_item_id, mi.item_name, topping.inventory_item_id, topping.item_name, c.customization ' +
-            'ORDER BY drinks_sold DESC, order_count DESC, drink_name, topping_name LIMIT 20'
+            'ORDER BY drinks_sold DESC, order_count DESC, drink_name, topping_name LIMIT 20',
+            [[...toppingPrices.keys()].map(name => name.toLowerCase())]
         )).rows;
         res.render('manager-combinations', { combinations, error: '' });
     } catch (error) {
@@ -460,12 +471,13 @@ app.post('/orders', async (req, res) => {
                 (customizations.includes('Less ice') && customizations.includes('More ice'))) {
                 throw new Error('One or more order items are invalid. Refresh the page and try again.');
             }
-            const unitPrice = Number(menuItem.current_price) + (customizations.includes('Boba') ? 0.99 : 0);
-            return { menuItemId, quantity, customizations, menuItem, unitPrice };
+            const toppingCents = customizations.reduce((sum, name) => sum + (toppingPrices.get(name) ?? 0), 0);
+            const unitPriceCents = Math.round(Number(menuItem.current_price) * 100) + toppingCents;
+            return { menuItemId, quantity, customizations, menuItem, unitPriceCents };
         });
 
-        const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        const reward = await rewards.prepareOrder(req.body.rewardsToken, req.body.redeemReward, Math.round(total * 100), client);
+        const subtotalCents = items.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+        const reward = await rewards.prepareOrder(req.body.rewardsToken, req.body.redeemReward, subtotalCents, client);
         const idResult = await client.query(
             'SELECT (SELECT COALESCE(MAX(order_id), 0) + 1 FROM customer_order) AS order_id, ' +
             '(SELECT COALESCE(MAX(order_item_id), 0) + 1 FROM order_item) AS order_item_id'
@@ -481,7 +493,7 @@ app.post('/orders', async (req, res) => {
             await client.query(
                 'INSERT INTO order_item(order_item_id, order_id, menu_item_id, quantity, unit_price, customizations) ' +
                 'VALUES ($1, $2, $3, $4, $5, $6)',
-                [orderItemId++, orderId, item.menuItemId, item.quantity, item.unitPrice.toFixed(2), item.customizations.join(', ')]
+                [orderItemId++, orderId, item.menuItemId, item.quantity, (item.unitPriceCents / 100).toFixed(2), item.customizations.join(', ')]
             );
 
             const recipe = await client.query(
@@ -509,7 +521,7 @@ app.post('/orders', async (req, res) => {
         await client.query('COMMIT');
         client.release();
         client = null;
-        return res.json({ orderId, subtotal: total.toFixed(2), discount: (reward.discountCents / 100).toFixed(2), total: (reward.totalCents / 100).toFixed(2), paymentMethod, rewards: await rewards.orderResult(reward, orderId) });
+        return res.json({ orderId, subtotal: (subtotalCents / 100).toFixed(2), discount: (reward.discountCents / 100).toFixed(2), total: (reward.totalCents / 100).toFixed(2), paymentMethod, rewards: await rewards.orderResult(reward, orderId) });
     } catch (error) {
         if (client) await client.query('ROLLBACK').catch(() => {});
         const clientError = /invalid|no inventory recipe|not enough inventory/i.test(error.message || '');
