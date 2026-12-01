@@ -2147,16 +2147,18 @@ aside {
 }
 .kiosk-sticky-tools .display-contrast {
   padding: .3em .55em;
-  color: #fff;
-  background: #7c2939;
+  color: #7c2939;
+  background: #fff;
   border: 1px solid #7c2939;
   border-radius: 8px;
   transition: color .15s, background .15s, border-color .15s;
 }
+.kiosk-sticky-tools .display-contrast[aria-pressed="true"] {
+  color: #fff;
+  background: #7c2939;
+}
 .kiosk-sticky-tools .display-contrast:hover {
-  color: #7c2939;
-  background: #fff;
-  border-color: #7c2939;
+  border-color: #b35426;
 }
 .kiosk-sticky-tools .display-contrast:focus-visible {
   outline: 3px solid #b35426;
