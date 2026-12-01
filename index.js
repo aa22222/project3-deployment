@@ -59,7 +59,10 @@ registerXReport(app, pool);
 async function loadMenu() {
     const { rows } = await pool.query(
         'SELECT s.section_id, s.name AS section_name, s.description AS section_description, s.display_order, ' +
-        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal ' +
+        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal, ' +
+        '(SELECT COALESCE(array_agg(inv.item_name ORDER BY inv.item_name), ARRAY[]::varchar[]) ' +
+        'FROM menu_item_ingredient recipe JOIN inventory_item inv USING (inventory_item_id) ' +
+        'WHERE recipe.menu_item_id = i.menu_item_id) AS ingredients ' +
         'FROM menu_section s LEFT JOIN menu_item i ON i.section_id = s.section_id AND i.deleted_at IS NULL ' +
         'ORDER BY i.item_name, s.section_id'
     );
@@ -68,7 +71,14 @@ async function loadMenu() {
     for (const row of rows) {
         const { section_id, section_name, section_description, display_order, menu_item_id, item_name, current_price, is_seasonal } = row;
         sections.set(section_id, { section_id, name: section_name, description: section_description, display_order });
-        if (menu_item_id != null) menuItems.push({ menu_item_id, item_name, current_price, is_seasonal, section_id });
+        if (menu_item_id != null) menuItems.push({
+            menu_item_id,
+            item_name,
+            current_price,
+            is_seasonal,
+            ingredients: Array.isArray(row.ingredients) ? row.ingredients : [],
+            section_id
+        });
     }
     const menuSections = [...sections.values()].sort((a, b) => a.display_order - b.display_order || a.section_id - b.section_id);
     return { menuItems, menuSections };

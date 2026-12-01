@@ -58,7 +58,10 @@ search.addEventListener('input', () => {
     const query = search.value.trim().toLocaleLowerCase();
     let matches = 0;
     for (const card of cards) {
-        card.hidden = ![card.dataset.name, card.textContent].some(value => value.toLocaleLowerCase().includes(query));
+        const isMatch = [card.dataset.name, card.textContent].some(value => value.toLocaleLowerCase().includes(query));
+        card.hidden = !isMatch;
+        const menuItem = card.closest('.kiosk-menu-item');
+        if (menuItem) menuItem.hidden = !isMatch;
         if (!card.hidden) matches++;
     }
     for (const category of categories) {

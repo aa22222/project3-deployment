@@ -65,6 +65,14 @@ On first startup after the update, `db/menu-sections.sql` migrates the existing
 section names, order, and item groupings into PostgreSQL. Subsequent startups
 preserve manager edits.
 
+## Kiosk ingredient lists
+
+On `/kiosk`, customers can expand **Ingredients** on a menu item to see the
+inventory ingredient names from that item's saved recipe. If no recipe is on
+file, the kiosk says ingredient information is unavailable. These lists are
+based on POS recipes and are not an allergen or cross-contact guarantee;
+customers with allergy questions should ask staff.
+
 ## Manager X-report
 
 Open **X-report** in the manager portal (`/manager/x-report`) for a read-only

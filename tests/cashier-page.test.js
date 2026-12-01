@@ -5,7 +5,7 @@ const { staffCookie } = require('./staff-cookie');
 
 test('all order routes expose the shared editor and safely serialize menu data', async t => {
     t.mock.method(pool, 'query', async () => ({
-        rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', is_seasonal: true },
+        rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', is_seasonal: true, ingredients: ['Black tea', 'Milk'] },
             { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00', is_seasonal: false },
             { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' }]
             .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
@@ -51,8 +51,13 @@ test('all order routes expose the shared editor and safely serialize menu data',
             assert.match(page, /aria-label="Add Mochi for \$3\.00"/);
             assert.equal((page.match(/class="kiosk-seasonal-status"/g) || []).length, 1);
             assert.doesNotMatch(page, /Not seasonal|not a seasonal item/);
+            assert.match(page, /<summary>Ingredients<\/summary>/);
+            assert.match(page, /<li>Black tea<\/li>[\s\S]*<li>Milk<\/li>/);
+            assert.match(page, /Ingredient information is not available for this item/);
+            assert.match(page, /Ask staff about allergens/);
         } else {
             assert.doesNotMatch(page, /kiosk-seasonal-status/);
+            assert.doesNotMatch(page, /kiosk-ingredients/);
         }
         if (mode !== 'cashier') assert.match(page, /href="#kiosk-category-8"/);
     }

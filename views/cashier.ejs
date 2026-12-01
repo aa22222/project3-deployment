@@ -58,6 +58,7 @@
                     </div>
                     <div class="kiosk-menu-category-items">
                     <% category.items.forEach(item => { %>
+                    <% if (isKiosk) { %><div class="kiosk-menu-item"><% } %>
                     <button class="drink" type="button" data-id="<%= item.menu_item_id %>" data-name="<%= item.item_name %>" data-price="<%= item.current_price %>" data-customizations="<%= item.customizations.join('|') %>" aria-label="Add <%= item.item_name %> for $<%= Number(item.current_price).toFixed(2) %><%= isKiosk && item.is_seasonal ? ', seasonal item' : '' %>">
                     <% if (isCustomer && item.imageUrl) { %>
                     <span class="kiosk-drink-art"><img class="menu-image" src="<%= item.imageUrl %>" alt="" loading="lazy" decoding="async"></span>
@@ -68,6 +69,20 @@
                     <% if (isKiosk && item.is_seasonal) { %><span class="kiosk-seasonal-status">Seasonal</span><% } %>
                     <span class="price">$<%= Number(item.current_price).toFixed(2) %></span>
                     </button>
+                    <% if (isKiosk) { %>
+                    <details class="kiosk-ingredients">
+                        <summary>Ingredients</summary>
+                        <% if (item.ingredients.length) { %>
+                        <ul class="kiosk-ingredient-list">
+                            <% item.ingredients.forEach(ingredient => { %><li><%= ingredient %></li><% }); %>
+                        </ul>
+                        <p class="kiosk-ingredients-note">Based on the recipe on file. Ask staff about allergens.</p>
+                        <% } else { %>
+                        <p>Ingredient information is not available for this item. Please ask staff.</p>
+                        <% } %>
+                    </details>
+                    </div>
+                    <% } %>
                     <% }); %>
                     </div>
                 </section>
