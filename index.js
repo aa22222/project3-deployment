@@ -87,6 +87,34 @@ async function loadMenu() {
 async function renderOrderPage(req, res, view, pageTitle) {
     try {
         const menu = await loadMenu();
+        let cashierSuggestions = { pairings: [] };
+        if (pageTitle === 'Cashier') {
+            try {
+                const pairings = await pool.query(
+                    'SELECT a.menu_item_id AS first_id, b.menu_item_id AS second_id, ' +
+                    'a.item_name AS first_name, b.item_name AS second_name, ' +
+                    'oi.customizations AS first_customizations, oj.customizations AS second_customizations, ' +
+                    'COUNT(DISTINCT oi.order_id)::int AS orders ' +
+                    'FROM order_item oi JOIN menu_item a ON a.menu_item_id = oi.menu_item_id ' +
+                    'JOIN order_item oj ON oj.order_id = oi.order_id AND oj.menu_item_id > oi.menu_item_id ' +
+                    'JOIN menu_item b ON b.menu_item_id = oj.menu_item_id ' +
+                    'WHERE a.deleted_at IS NULL AND b.deleted_at IS NULL ' +
+                    'GROUP BY a.menu_item_id, b.menu_item_id, a.item_name, b.item_name, oi.customizations, oj.customizations ' +
+                    'ORDER BY orders DESC, first_name, second_name LIMIT 5'
+                );
+                cashierSuggestions = {
+                    pairings: pairings.rows.map(row => ({
+                        firstId: Number(row.first_id), secondId: Number(row.second_id),
+                        firstName: row.first_name, secondName: row.second_name,
+                        firstCustomizations: row.first_customizations ? row.first_customizations.split(', ') : [],
+                        secondCustomizations: row.second_customizations ? row.second_customizations.split(', ') : [],
+                        orders: Number(row.orders)
+                    }))
+                };
+            } catch (error) {
+                console.warn('Could not load cashier recommendations:', error.message);
+            }
+        }
         const menuItems = menu.menuItems.map(item => ({
             ...item,
             imageUrl: getMenuImage(item.item_name),
@@ -104,7 +132,8 @@ async function renderOrderPage(req, res, view, pageTitle) {
                     name: item.item_name,
                     basePrice: String(item.current_price),
                     customizationOptions: item.customizations
-                }))
+                })),
+                cashierSuggestions
             }).replace(/</g, '\\u003c'),
             kioskMenuCategories: [...categories.values()].filter(category => category.items.length > 0)
         });
@@ -125,6 +154,27 @@ app.get('/manager', async (req, res) => {
     } catch (error) {
         console.error('Could not load inventory:', error);
         res.status(500).render('manager', { inventory: [], error: 'Could not load inventory. Please refresh to try again.' });
+    }
+});
+app.get('/manager/combinations', async (req, res) => {
+    try {
+        const combinations = (await pool.query(
+            'SELECT mi.item_name AS drink_name, COALESCE(topping.item_name, initcap(trim(c.customization))) AS topping_name, ' +
+            'SUM(oi.quantity)::int AS drinks_sold, COUNT(DISTINCT oi.order_id)::int AS order_count ' +
+            'FROM order_item oi JOIN menu_item mi ON mi.menu_item_id = oi.menu_item_id ' +
+            "CROSS JOIN LATERAL regexp_split_to_table(oi.customizations, ',\\s*') AS c(customization) " +
+            "LEFT JOIN inventory_item topping ON topping.item_type = 'topping' " +
+            'AND lower(topping.item_name) = lower(trim(c.customization)) ' +
+            "WHERE mi.deleted_at IS NULL AND (lower(trim(c.customization)) = 'boba' OR topping.inventory_item_id IS NOT NULL) " +
+            'GROUP BY mi.menu_item_id, mi.item_name, topping.inventory_item_id, topping.item_name, c.customization ' +
+            'ORDER BY drinks_sold DESC, order_count DESC, drink_name, topping_name LIMIT 20'
+        )).rows;
+        res.render('manager-combinations', { combinations, error: '' });
+    } catch (error) {
+        console.error('Could not load popular combinations:', error);
+        res.status(500).render('manager-combinations', {
+            combinations: [], error: 'Could not load popular combinations. Please refresh to try again.'
+        });
     }
 });
 app.get('/manager/menu', async (req, res) => {
