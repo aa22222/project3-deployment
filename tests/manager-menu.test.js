@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { app, pool } = require('../index');
+const { staffCookie } = require('./staff-cookie');
 
 test('manager menu renders and validates persisted edits', async t => {
     const item = { menu_item_id: 7, item_name: 'Milk <Tea>', current_price: '4.50', is_seasonal: false, section_id: 1 };
@@ -68,14 +69,15 @@ test('manager menu renders and validates persisted edits', async t => {
         await pool.end();
     });
     const base = `http://127.0.0.1:${server.address().port}`;
+    const cookie = staffCookie();
     const update = (body, id = 7) => fetch(`${base}/api/menu/${id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body)
     });
     const sectionRequest = (method, id, body) => fetch(`${base}/api/menu/sections${id ? '/' + id : ''}`, {
-        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body)
     });
 
-    const page = await fetch(`${base}/manager/menu`);
+    const page = await fetch(`${base}/manager/menu`, { headers: { Cookie: cookie } });
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('cache-control'), 'no-store');
     const pageHtml = await page.text();
@@ -114,7 +116,7 @@ test('manager menu renders and validates persisted edits', async t => {
     });
     assert.deepEqual(queries.at(-1).values, ['Jasmine Tea', 5.25, true, 7, null]);
     assert.match(queries.at(-1).sql, /WHERE menu_item_id = \$4/);
-    const cashier = await fetch(`${base}/cashier`);
+    const cashier = await fetch(`${base}/cashier`, { headers: { Cookie: cookie } });
     assert.match(await cashier.text(), /data-name="Jasmine Tea" data-price="5.25"/);
     assert.equal((await update({ name: 'Free Tea', price: 0, isSeasonal: false })).status, 200);
     assert.equal((await sectionRequest('DELETE', 1)).status, 409);
@@ -143,15 +145,15 @@ test('manager menu renders and validates persisted edits', async t => {
     const failedSave = await update({ name: 'Tea', price: 4, isSeasonal: false });
     assert.equal(failedSave.status, 500);
     assert.doesNotMatch(await failedSave.text(), /database unavailable/);
-    const failedPage = await fetch(`${base}/manager/menu`);
+    const failedPage = await fetch(`${base}/manager/menu`, { headers: { Cookie: cookie } });
     assert.equal(failedPage.status, 500);
     assert.match(await failedPage.text(), /Could not load the menu/);
 
     failure = undefined;
-    const remove = id => fetch(`${base}/api/menu/${id}`, { method: 'DELETE' });
+    const remove = id => fetch(`${base}/api/menu/${id}`, { method: 'DELETE', headers: { Cookie: cookie } });
     assert.equal((await remove('bad')).status, 400);
     assert.equal((await remove(7)).status, 204);
     assert.equal((await remove(7)).status, 404);
-    const updatedMenu = await (await fetch(`${base}/manager/menu`)).text();
+    const updatedMenu = await (await fetch(`${base}/manager/menu`, { headers: { Cookie: cookie } })).text();
     assert.doesNotMatch(updatedMenu, /data-id="7"/);
 });

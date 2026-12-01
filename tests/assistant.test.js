@@ -80,6 +80,7 @@ test('assistant validates input, uses current menu data, grounds recommendations
 
 test('only kiosk and mobile render the assistant panel and script', async t => {
     const { app, pool } = require('../index');
+    const { staffCookie } = require('./staff-cookie');
     t.mock.method(pool, 'query', async sql => ({
         rows: sql.includes('FROM menu_section') ? [{
             menu_item_id: 1, item_name: 'Milk Tea', current_price: '4.50',
@@ -91,7 +92,8 @@ test('only kiosk and mobile render the assistant panel and script', async t => {
     t.after(async () => { await new Promise(resolve => server.close(resolve)); await pool.end(); });
     const customerPages = ['/kiosk', '/mobile'];
     for (const path of [...customerPages, '/', '/cashier', '/kitchen', '/manager', '/manager/menu', '/manager/payroll']) {
-        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`);
+        const headers = path === '/cashier' || path.startsWith('/manager') ? { Cookie: staffCookie() } : undefined;
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers });
         assert.equal(response.status, 200);
         const html = await response.text();
         if (customerPages.includes(path)) {

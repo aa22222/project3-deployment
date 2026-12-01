@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { app, pool } = require('../index');
+const { staffCookie } = require('./staff-cookie');
 
 test('menu creation validates the recipe and saves it in the same transaction as the item', async t => {
     const calls = [];
@@ -24,7 +25,7 @@ test('menu creation validates the recipe and saves it in the same transaction as
         await pool.end();
     });
     const create = body => fetch(`http://127.0.0.1:${server.address().port}/api/menu`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: staffCookie() }, body: JSON.stringify(body)
     });
     const item = {
         name: '  Seasonal Tea  ', price: 5.25, isSeasonal: true, sectionId: 2,

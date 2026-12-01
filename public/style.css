@@ -1523,6 +1523,49 @@ aside {
   color: var(--green-dark);
   font-weight: 700;
 }
+.staff-session-control {
+  display: flex;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.staff-session-control button {
+  min-height: 40px;
+  padding: 6px 12px;
+  color: var(--green-dark);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.order-page > .staff-session-control {
+  padding: 8px clamp(18px, 3vw, 48px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.staff-login {
+  display: grid;
+  gap: 16px;
+  width: min(440px, calc(100% - 32px));
+  margin: 12vh auto 0;
+  padding: 28px;
+}
+.staff-login h1,
+.staff-login p { margin: 0; }
+.staff-login-error { color: var(--error); }
+.staff-google-signin {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  color: #fff;
+  background: var(--green-dark);
+  border: 1px solid var(--green-dark);
+  border-radius: 4px;
+  font-weight: 700;
+  text-decoration: none;
+}
 .manager-panel-heading {
   display: flex;
   align-items: baseline;

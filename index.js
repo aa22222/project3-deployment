@@ -8,6 +8,7 @@ const { registerXReport } = require('./lib/x-report');
 const { createTranslationRouter } = require('./lib/translation');
 const { createWeatherRouter } = require('./lib/weather');
 const { createAssistantRouter } = require('./lib/assistant');
+const { registerStaffAuth } = require('./lib/staff-auth');
 
 // Create express app
 const app = express();
@@ -52,6 +53,7 @@ app.use('/api/weather', createWeatherRouter());
 app.use('/api/assistant', createAssistantRouter(pool, getAvailableCustomizations));
 const rewards = createRewards({ pool });
 app.use('/api/rewards', rewards.router);
+registerStaffAuth(app);
 registerXReport(app, pool);
 
 async function loadMenu() {

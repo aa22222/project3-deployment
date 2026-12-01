@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Boba Shop POS — Staff sign-in</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body class="staff-login-page">
+    <main class="staff-login panel">
+        <h1>Staff sign-in</h1>
+        <p>Sign in with the authorized Google account to open cashier and manager tools.</p>
+        <% if (error) { %><p class="staff-login-error" role="alert"><%= error %></p><% } %>
+        <% if (oauthConfigured) { %>
+        <a class="staff-google-signin" href="/auth/google?returnTo=<%= encodeURIComponent(returnTo) %>">Continue with Google</a>
+        <% } %>
+        <a href="/">Return to the portal</a>
+    </main>
+</body>
+</html>

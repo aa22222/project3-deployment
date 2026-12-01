@@ -100,7 +100,44 @@ PSQL_HOST=your_database_host
 PSQL_DATABASE=your_database_name
 PSQL_PASSWORD=your_database_password
 PSQL_PORT=5432
+GOOGLE_CLIENT_ID=your_google_oauth_client_id
+GOOGLE_CLIENT_SECRET=your_google_oauth_client_secret
+GOOGLE_REDIRECT_URI=https://your-domain.example/auth/google/callback
+STAFF_SESSION_SECRET=generate_a_random_secret_at_least_32_bytes_long
+STAFF_ALLOWED_EMAILS=reveille.bubbletea@gmail.com,another.staff@example.com
 ```
+
+## Staff Google sign-in
+
+The cashier (`/cashier`) and manager pages (`/manager` and its subpages) require
+Google sign-in. The `STAFF_ALLOWED_EMAILS` environment variable is a
+comma-separated allowlist of exact, verified Google email addresses; if unset,
+it defaults to `reveille.bubbletea@gmail.com`. Add every staff member who should
+have access. If the Google consent screen is in testing mode, each account must
+also be added as a test user. The kiosk and mobile ordering pages remain public.
+Staff menu and inventory APIs are also protected.
+
+In Google Cloud Console, configure the OAuth consent screen and create a
+**Web application** OAuth client. Add the exact callback URL for each
+environment to its authorized redirect URIs, for example
+`http://localhost:3000/auth/google/callback` locally and
+`https://your-domain.example/auth/google/callback` in production. If the
+consent screen is in testing mode, add every allowlisted address as a test user.
+Put the client ID, client secret, matching redirect URL, and allowlist in the
+environment variables above; do not commit credentials. Generate a separate random
+`STAFF_SESSION_SECRET` for each environment with at least 32 bytes, for
+example:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+```
+
+Set these variables in the local git-ignored `.env` and in the deployment
+platform's environment settings, then restart/redeploy. The app verifies the
+Google ID token and exact email allowlist server-side, uses a signed,
+HTTP-only eight-hour session cookie, and provides a **Sign out** control on
+staff pages. If OAuth is not configured, staff pages stay protected and the
+sign-in page explains that setup is incomplete.
 
 ## Cashier item popup (issue #31)
 

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { app, pool } = require('../index');
+const { staffCookie } = require('./staff-cookie');
 
 test('all order routes expose the shared editor and safely serialize menu data', async t => {
     t.mock.method(pool, 'query', async () => ({
@@ -17,7 +18,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
     });
 
     const base = `http://127.0.0.1:${server.address().port}`;
-    const response = await fetch(`${base}/cashier`);
+    const response = await fetch(`${base}/cashier`, { headers: { Cookie: staffCookie() } });
     assert.equal(response.status, 200);
     const html = await response.text();
     assert.match(html, /<a class="skip-link" href="#menu-heading">Skip to menu<\/a>/);
