@@ -198,6 +198,65 @@ const validMenuItemDetails = (name, price, isSeasonal) =>
     price <= 999999.99 && /^\d+(\.\d{1,2})?$/.test(String(price)) && typeof isSeasonal === 'boolean';
 const menuItemDetailsError = 'Enter a name of 1–200 characters, a valid price, and whether the item is seasonal.';
 
+function recipeError(ingredients) {
+    if (!Array.isArray(ingredients) || !ingredients.length || ingredients.some(ingredient =>
+        !isPositiveSqlInteger(ingredient?.inventoryItemId) || typeof ingredient.quantity !== 'number' ||
+        ingredient.quantity <= 0 || ingredient.quantity > 99999999.9999 ||
+        !/^\d+(\.\d{1,4})?$/.test(String(ingredient.quantity)))) {
+        return 'Choose at least one inventory ingredient and enter a positive quantity with up to four decimal places for each.';
+    }
+    if (new Set(ingredients.map(ingredient => ingredient.inventoryItemId)).size !== ingredients.length) return 'Choose each inventory ingredient only once.';
+}
+async function insertRecipe(client, id, ingredients) {
+    await client.query(
+        'INSERT INTO menu_item_ingredient (menu_item_id, inventory_item_id, quantity_required) ' +
+        'SELECT $1, inventory_item_id, quantity FROM unnest($2::integer[], $3::numeric[]) AS recipe(inventory_item_id, quantity)',
+        [id, ingredients.map(ingredient => ingredient.inventoryItemId), ingredients.map(ingredient => ingredient.quantity)]
+    );
+}
+
+app.get('/api/menu/:id/recipe', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const id = Number(req.params.id);
+    if (!isPositiveSqlInteger(id)) return res.status(400).json({ error: 'Choose a valid menu item.' });
+    try {
+        const { rows } = await pool.query(
+            'SELECT m.item_name, r.inventory_item_id, r.quantity_required FROM menu_item m ' +
+            'LEFT JOIN menu_item_ingredient r USING (menu_item_id) ' +
+            'WHERE m.menu_item_id = $1 AND m.deleted_at IS NULL ORDER BY r.inventory_item_id', [id]
+        );
+        if (!rows.length) return res.status(404).json({ error: 'Menu item no longer available. Refresh the menu.' });
+        res.json({ menuItemId: id, name: rows[0].item_name, ingredients: rows.filter(row => row.inventory_item_id != null).map(row => ({ inventoryItemId: Number(row.inventory_item_id), quantity: Number(row.quantity_required) })) });
+    } catch {
+        res.status(500).json({ error: 'Could not load the recipe. Close and reopen to try again.' });
+    }
+});
+app.patch('/api/menu/:id/recipe', async (req, res) => {
+    const id = Number(req.params.id), ingredients = req.body?.ingredients;
+    if (!isPositiveSqlInteger(id)) return res.status(400).json({ error: 'Choose a valid menu item.' });
+    const invalid = recipeError(ingredients);
+    if (invalid) return res.status(400).json({ error: invalid });
+    let client;
+    try {
+        client = await pool.connect();
+        await client.query('BEGIN');
+        const { rows } = await client.query('SELECT menu_item_id FROM menu_item WHERE menu_item_id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
+        if (!rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Menu item no longer available. Refresh the menu.' });
+        }
+        await client.query('DELETE FROM menu_item_ingredient WHERE menu_item_id = $1', [id]);
+        await insertRecipe(client, id, ingredients);
+        await client.query('COMMIT');
+        res.json({ menuItemId: id, ingredients });
+    } catch (error) {
+        if (client) await client.query('ROLLBACK').catch(() => {});
+        res.status(error.code === '23503' ? 400 : 500).json({ error: error.code === '23503'
+            ? 'An inventory ingredient is no longer available. Refresh the menu and choose again.'
+            : 'Could not confirm the recipe save. Close and reopen to check before retrying.' });
+    } finally { if (client) client.release(); }
+});
+
 app.post('/api/menu', async (req, res) => {
     const { name, price, isSeasonal, sectionId, ingredients } = req.body || {};
     const itemName = typeof name === 'string' ? name.trim() : '';
@@ -205,16 +264,8 @@ app.post('/api/menu', async (req, res) => {
         return res.status(400).json({ error: menuItemDetailsError });
     }
     if (!isPositiveSqlInteger(sectionId)) return res.status(400).json({ error: 'Choose a valid section.' });
-    if (!Array.isArray(ingredients) || !ingredients.length || ingredients.some(ingredient =>
-        !isPositiveSqlInteger(ingredient?.inventoryItemId) || typeof ingredient.quantity !== 'number' ||
-        ingredient.quantity <= 0 || ingredient.quantity > 99999999.9999 ||
-        !/^\d+(\.\d{1,4})?$/.test(String(ingredient.quantity)))) {
-        return res.status(400).json({ error: 'Choose at least one inventory ingredient and enter a positive quantity with up to four decimal places for each.' });
-    }
-    const inventoryIds = ingredients.map(ingredient => ingredient.inventoryItemId);
-    if (new Set(inventoryIds).size !== inventoryIds.length) {
-        return res.status(400).json({ error: 'Choose each inventory ingredient only once.' });
-    }
+    const invalidRecipe = recipeError(ingredients);
+    if (invalidRecipe) return res.status(400).json({ error: invalidRecipe });
 
     let client;
     let savingRecipe = false;
@@ -230,11 +281,7 @@ app.post('/api/menu', async (req, res) => {
             [itemName, price, isSeasonal, sectionId]
         );
         savingRecipe = true;
-        await client.query(
-            'INSERT INTO menu_item_ingredient (menu_item_id, inventory_item_id, quantity_required) ' +
-            'SELECT $1, inventory_item_id, quantity FROM unnest($2::integer[], $3::numeric[]) AS recipe(inventory_item_id, quantity)',
-            [item.menu_item_id, inventoryIds, ingredients.map(ingredient => ingredient.quantity)]
-        );
+        await insertRecipe(client, item.menu_item_id, ingredients);
         await client.query('COMMIT');
         return res.status(201).json(item);
     } catch (error) {

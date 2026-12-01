@@ -16,7 +16,8 @@ async function requestMenuChange(path, method, body) {
     const response = await fetch(path, {
         method,
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined
+        body: body ? JSON.stringify(body) : undefined,
+        signal: method === 'GET' ? AbortSignal.timeout(15000) : undefined
     });
     if (response.status === 204) return;
     const result = await response.json();
@@ -36,7 +37,12 @@ function initializeMenuRow(row) {
     const remove = row.querySelector('[data-delete-menu-item]');
     const controls = [...row.querySelectorAll('input, select, button')];
     const setPending = pending => controls.forEach(control => { control.disabled = pending; });
-    const updateDeleteLabel = () => remove.setAttribute('aria-label', `Delete ${row.elements.name.defaultValue}`);
+    const recipeButton = row.querySelector('[data-edit-recipe]');
+    recipeButton.addEventListener('click', () => editRecipe(row));
+    const updateDeleteLabel = () => {
+        remove.setAttribute('aria-label', `Delete ${row.elements.name.defaultValue}`);
+        recipeButton.setAttribute('aria-label', `View or edit recipe for ${row.elements.name.defaultValue}`);
+    };
     updateDeleteLabel();
     row.addEventListener('input', () => { feedback.textContent = 'Unsaved changes'; });
     row.addEventListener('reset', () => { feedback.textContent = ''; });
@@ -246,14 +252,18 @@ function initializeAddItemDialog() {
     const error = document.getElementById('add-item-error');
     const save = addItemForm.querySelector('[type="submit"]');
     const cancel = document.getElementById('cancel-add-item');
-    let pending = false;
+    let pending = false, target = null, opener = addItemButton;
 
     function syncRemoveButtons() {
         const buttons = ingredients.querySelectorAll('[data-remove-ingredient]');
         for (const button of buttons) button.hidden = buttons.length === 1;
     }
-    function appendIngredient() {
+    function appendIngredient(ingredient) {
         const row = ingredientTemplate.content.firstElementChild.cloneNode(true);
+        if (ingredient) {
+            row.querySelector('[data-inventory-id]').value = ingredient.inventoryItemId;
+            row.querySelector('[data-inventory-quantity]').value = ingredient.quantity;
+        }
         ingredients.append(row);
         syncRemoveButtons();
         return row.querySelector('[data-inventory-id]');
@@ -270,14 +280,39 @@ function initializeAddItemDialog() {
         error.textContent = '';
         sibling.querySelector('[data-inventory-id]').focus();
     });
-    addItemButton.addEventListener('click', () => {
+    async function openDialog(existing = null) {
+        if (pending || addItemDialog.open) return;
+        target = existing;
+        opener = existing ? existing.querySelector('[data-edit-recipe]') : addItemButton;
         addItemForm.reset();
         ingredients.replaceChildren();
-        appendIngredient();
+        for (const label of addItemForm.querySelectorAll('[data-item-details]')) {
+            label.hidden = Boolean(existing);
+            label.querySelector('input, select').disabled = Boolean(existing);
+        }
+        const title = document.getElementById('add-item-title');
+        title.textContent = existing ? `Recipe — ${existing.elements.name.defaultValue}` : 'Add menu item';
+        save.textContent = existing ? 'Save recipe' : 'Save item';
+        save.disabled = false;
+        fields.disabled = false;
         error.textContent = '';
         addItemDialog.showModal();
-    });
-    addItemDialog.addEventListener('close', () => (addItemButton.disabled ? menuSearch : addItemButton).focus());
+        if (!existing) { appendIngredient().focus(); return; }
+        pending = true;
+        fields.disabled = save.disabled = true;
+        error.textContent = 'Loading recipe…';
+        try {
+            const recipe = await requestMenuChange(`/api/menu/${existing.dataset.id}/recipe`, 'GET');
+            recipe.ingredients.forEach(appendIngredient);
+            if (!recipe.ingredients.length) appendIngredient();
+            fields.disabled = save.disabled = false;
+            error.textContent = '';
+            ingredients.querySelector('select').focus();
+        } catch (failure) { error.textContent = failure.message; }
+        finally { pending = false; }
+    }
+    addItemButton.addEventListener('click', () => openDialog());
+    addItemDialog.addEventListener('close', () => (opener.isConnected && !opener.disabled ? opener : menuSearch).focus());
     addItemDialog.addEventListener('cancel', event => {
         if (pending) event.preventDefault();
     });
@@ -289,7 +324,7 @@ function initializeAddItemDialog() {
         event.preventDefault();
         if (pending) return;
         const { name, price, sectionId, isSeasonal } = addItemForm.elements;
-        if (!name.value.trim()) {
+        if (!target && !name.value.trim()) {
             error.textContent = 'Enter an item name.';
             name.focus();
             return;
@@ -319,8 +354,14 @@ function initializeAddItemDialog() {
         save.textContent = 'Saving…';
         error.textContent = '';
         try {
-            const item = await requestMenuChange('/api/menu', 'POST', body);
-            insertCreatedItem(item);
+            if (target) {
+                await requestMenuChange(`/api/menu/${target.dataset.id}/recipe`, 'PATCH', { ingredients: recipe });
+                target.querySelector('.menu-edit-feedback').textContent = 'Recipe saved. Item details are saved separately.';
+                document.getElementById('menu-item-status').textContent = `Saved recipe for ${target.elements.name.defaultValue}.`;
+            } else {
+                const item = await requestMenuChange('/api/menu', 'POST', body);
+                insertCreatedItem(item);
+            }
             addItemDialog.close();
         } catch (failure) {
             error.textContent = failure.message;
@@ -329,8 +370,9 @@ function initializeAddItemDialog() {
             fields.disabled = false;
             save.removeAttribute('aria-disabled');
             cancel.removeAttribute('aria-disabled');
-            save.textContent = 'Save item';
+            save.textContent = target ? 'Save recipe' : 'Save item';
         }
     });
+    return row => openDialog(row);
 }
-if (addItemDialog) initializeAddItemDialog();
+const editRecipe = addItemDialog ? initializeAddItemDialog() : () => {};

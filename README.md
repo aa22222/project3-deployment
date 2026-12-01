@@ -52,6 +52,16 @@ Choose **Add item** to create a product with its price, section, seasonal
 status, and inventory recipe. Recipe quantities use the units shown next to
 each ingredient and are deducted per item sold.
 
+Choose **Recipe** on an existing item to view or edit its ingredients and
+quantities in that same dialog. Add or remove ingredients, then choose **Save
+recipe**; Cancel discards edits. At least one ingredient is required, duplicates
+are rejected, and quantities must be positive with at most four decimal places.
+Saving replaces the recipe in a transaction. It affects future inventory
+deductions and the kiosk ingredient list on reload, without changing current
+stock or past orders. Item names, prices, and other unsaved details are saved
+separately. The recipe endpoints require staff sign-in. No migration or new
+environment variables are needed.
+
 Use **Delete** on an item and confirm to remove it from the menu. Past orders
 keep the item. If the item was in an open cart, the customer must remove it
 before submitting that order.
