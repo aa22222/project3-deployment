@@ -332,3 +332,4 @@ sending messages. Set `REWARDS_DB_TEST=true` to include PostgreSQL transaction,
 X-report aggregation, and real menu checks
 using your configured database. Transaction tests use connection-local temporary
 tables and roll back; menu checks only read shop data. No shop records are changed.
+
