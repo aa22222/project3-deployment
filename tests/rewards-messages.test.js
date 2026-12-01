@@ -33,3 +33,39 @@ test('Twilio and Resend requests keep credentials server-side and fail clearly w
     fetchMock.mock.mockImplementation(async () => new Response('', { status: 400 }));
     await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), error => error.status === 503);
 });
+
+test('SMS failures distinguish trial, sender, recipient, and authentication errors without exposing provider details', async t => {
+    const keys = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'];
+    const saved = keys.map(key => process.env[key]);
+    t.after(() => keys.forEach((key, index) => {
+        if (saved[index] === undefined) delete process.env[key];
+        else process.env[key] = saved[index];
+    }));
+    Object.assign(process.env, { TWILIO_ACCOUNT_SID: 'AC_private', TWILIO_AUTH_TOKEN: 'private-token', TWILIO_FROM_NUMBER: '+12025550100' });
+    const logs = [];
+    t.mock.method(console, 'error', (...args) => logs.push(args));
+    let responseBody;
+    t.mock.method(globalThis, 'fetch', async () => new Response(responseBody, { status: 400 }));
+    for (const [code, expected] of [
+        [572006, /trial.*custom messages/i],
+        [21606, /sender.*configured/i],
+        [21608, /verified.*Twilio/i],
+        [20003, /authentication/i],
+        [21610, /unsubscribed/i],
+        [999999, /unavailable/i]
+    ]) {
+        responseBody = JSON.stringify({ code, message: 'private-token +12025550101 code 123456', more_info: 'private-provider-url' });
+        await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Your code: 123456'), error => {
+            assert.equal(error.status, 503);
+            assert.match(error.message, expected);
+            assert.match(error.message, /email/i);
+            assert.doesNotMatch(error.message, /private|123456|1202555/);
+            return true;
+        });
+        assert.deepEqual(logs.at(-1), ['Twilio SMS rejected:', 400, code]);
+    }
+    responseBody = '<html>private-token</html>';
+    await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), /unavailable/i);
+    assert.deepEqual(logs.at(-1), ['Twilio SMS rejected:', 400, 'unknown']);
+    assert.doesNotMatch(JSON.stringify(logs), /private|123456|1202555/);
+});
