@@ -424,9 +424,9 @@ app.post('/orders', async (req, res, next) => {
 app.post('/orders', async (req, res) => {
     const submittedItems = req.body && req.body.items;
     const paymentMethod = req.body && req.body.paymentMethod;
-    const allowedPaymentMethods = new Set(['Cash', 'Card', 'Mobile pay']);
+    const allowedPaymentMethods = new Set(['Cash', 'Card', 'Gift card', 'Mobile pay']);
     if (!allowedPaymentMethods.has(paymentMethod)) {
-        return res.status(400).json({ error: 'Choose Cash, Credit or debit card, or Mobile pay.' });
+        return res.status(400).json({ error: 'Choose Cash, Card, Gift card, or Mobile pay.' });
     }
     if (!Array.isArray(submittedItems) || submittedItems.length === 0) {
         return res.status(400).json({ error: 'Add a drink to the order first.' });

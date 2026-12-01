@@ -100,12 +100,13 @@
             <div class="checkout">
                 <%- include('partials/rewards') %>
                 <% if (isMobile) { %><p class="mobile-payment-note">Payment is collected at pickup. Choose how you plan to pay.</p><% } %>
-                <label class="payment-label" for="payment-method">Payment method</label>
-                <select id="payment-method" name="paymentMethod" required>
+                <% if (!isKiosk) { %><label class="payment-label" for="payment-method">Payment method</label><% } %>
+                <select id="payment-method" name="paymentMethod" <%= isKiosk ? 'hidden aria-hidden="true"' : 'required' %>>
                     <option value="" selected disabled>Choose a payment method</option>
                     <option value="Cash">Cash</option>
                     <option value="Card">Credit or debit card</option>
                     <option value="Mobile pay">Mobile pay</option>
+                    <% if (isKiosk) { %><option value="Gift card">Gift card</option><% } %>
                 </select>
                 <div class="total"><span>TOTAL</span><span id="total">$0.00</span></div>
                 <button id="submit" type="button"><%= pageTitle === 'Customer Kiosk' || isMobile ? 'Place order' : 'Submit order' %></button>
@@ -113,6 +114,38 @@
             </div>
         </aside>
     </main>
+    <% if (isKiosk) { %>
+    <dialog id="kiosk-review-dialog" class="kiosk-checkout-dialog" aria-labelledby="kiosk-review-title" aria-describedby="kiosk-review-hint">
+        <section class="kiosk-checkout-panel">
+            <h2 tabindex="-1" id="kiosk-review-title">Review your order</h2>
+            <p id="kiosk-review-hint">Check the drinks and quantities in your order.</p>
+            <div id="kiosk-review-items" class="kiosk-review-items" role="list" aria-label="Drinks in your order"></div>
+            <div class="kiosk-review-total"><span>Total</span><strong id="kiosk-review-total">$0.00</strong></div>
+            <div class="kiosk-checkout-actions">
+                <button id="kiosk-review-back" type="button">Go Back</button>
+                <button id="kiosk-continue-payment" type="button">Continue to Payment</button>
+            </div>
+        </section>
+    </dialog>
+    <dialog id="kiosk-payment-dialog" class="kiosk-checkout-dialog" aria-labelledby="kiosk-payment-title" aria-describedby="kiosk-payment-hint">
+        <section class="kiosk-checkout-panel kiosk-payment-panel">
+            <h2 tabindex="-1" id="kiosk-payment-title">Choose a payment method</h2>
+            <p id="kiosk-payment-hint">Payment is not collected here. Choose how you plan to pay.</p>
+            <fieldset class="kiosk-payment-options">
+                <legend>Payment method</legend>
+                <label><input type="radio" name="kiosk-payment-method" value="Cash"> Cash</label>
+                <label><input type="radio" name="kiosk-payment-method" value="Card"> Card</label>
+                <label><input type="radio" name="kiosk-payment-method" value="Gift card"> Gift card</label>
+                <label><input type="radio" name="kiosk-payment-method" value="Mobile pay"> Mobile pay</label>
+            </fieldset>
+            <p id="kiosk-payment-status" class="sr-only" role="status" aria-live="polite"></p>
+            <div class="kiosk-checkout-actions">
+                <button id="kiosk-payment-back" type="button">Go Back</button>
+                <button id="kiosk-pay" type="button" disabled>Pay</button>
+            </div>
+        </section>
+    </dialog>
+    <% } %>
     <dialog id="receipt" aria-labelledby="receipt-title">
         <article class="receipt-paper">
             <h2 tabindex="-1" id="receipt-title">Boba Shop</h2>

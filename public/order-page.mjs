@@ -17,6 +17,12 @@ const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]
 const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
 const paymentMethod = byId('payment-method');
 const notice = byId('notice');
+const isKiosk = bootstrap.mode === 'kiosk';
+const reviewDialog = byId('kiosk-review-dialog');
+const paymentDialog = byId('kiosk-payment-dialog');
+const paymentChoices = [...document.querySelectorAll('[name="kiosk-payment-method"]')];
+const payButton = byId('kiosk-pay');
+const paymentStatus = byId('kiosk-payment-status');
 
 function showNotice(message) { notice.textContent = message; }
 paymentMethod.addEventListener('change', () => {
@@ -217,6 +223,41 @@ function renderCart(announcement) {
     if (announcement) byId('cart-status').textContent = announcement;
 }
 
+function renderKioskReview() {
+    if (!isKiosk) return;
+    byId('kiosk-review-items').innerHTML = cart.lines.map(line => `
+        <div class="kiosk-review-line" role="listitem">
+            <div><strong>${escapeHtml(line.name)}</strong><small>${line.quantity} x ${money(unitCents(line))}${line.customizations.length ? ` / ${escapeHtml(line.customizations.join(", "))}` : ""}</small></div>
+            <strong>${money(unitCents(line) * line.quantity)}</strong>
+        </div>`).join('');
+    byId('kiosk-review-total').textContent = money(getTotalCents(cart) - window.rewardsWidget.discountCents);
+}
+
+byId('submit').addEventListener('click', () => {
+    if (!isKiosk) return submitOrder();
+    if (placingOrder || cart.lines.length === 0) return;
+    renderKioskReview();
+    reviewDialog.showModal();
+    byId('kiosk-review-title').focus();
+});
+byId('kiosk-review-back')?.addEventListener('click', () => reviewDialog.close());
+byId('kiosk-continue-payment')?.addEventListener('click', () => {
+    reviewDialog.close();
+    paymentDialog.showModal();
+    byId('kiosk-payment-title').focus();
+});
+byId('kiosk-payment-back')?.addEventListener('click', () => {
+    paymentDialog.close();
+    reviewDialog.showModal();
+    byId('kiosk-review-title').focus();
+});
+paymentChoices.forEach(choice => choice.addEventListener('change', () => {
+    paymentMethod.value = choice.value;
+    payButton.disabled = !paymentMethod.value || placingOrder;
+    paymentStatus.textContent = `${choice.value} selected.`;
+}));
+payButton?.addEventListener('click', () => submitOrder());
+
 byId('cart').addEventListener('click', event => {
     const button = event.target.closest('[data-action]');
     if (!button || placingOrder || checkoutAttempt) return;
@@ -249,7 +290,7 @@ window.addEventListener('rewards-change', () => {
     byId('total').textContent = money(getTotalCents(cart) - window.rewardsWidget.discountCents);
 });
 
-document.getElementById('submit').addEventListener('click', async () => {
+async function submitOrder() {
     if (placingOrder) return;
     if (cart.lines.length === 0) return showNotice('Tap an item to add it to the order.');
     if (!paymentMethod.value) {
@@ -265,6 +306,8 @@ document.getElementById('submit').addEventListener('click', async () => {
     placingOrder = true;
     document.querySelector('main').inert = true;
     submitButton.disabled = true;
+    if (payButton) payButton.disabled = true;
+    paymentChoices.forEach(choice => { choice.disabled = true; });
     showNotice('Submitting order…');
     try {
         const body = JSON.stringify({...buildOrderPayload(cart, paymentMethod.value), ...window.rewardsWidget.checkout});
@@ -295,6 +338,8 @@ document.getElementById('submit').addEventListener('click', async () => {
                     <div><strong>${escapeHtml(line.name)}</strong><small>${line.quantity} × ${money(unitCents(line))}${line.customizations.length ? ` · ${escapeHtml(line.customizations.join(', '))}` : ''}</small></div>
                     <span>${money(unitCents(line) * line.quantity)}</span>
                 </div>`).join('');
+            paymentDialog?.close();
+            reviewDialog?.close();
             const receipt = document.getElementById('receipt');
             receipt.showModal();
             document.getElementById('receipt-title').focus();
@@ -304,6 +349,7 @@ document.getElementById('submit').addEventListener('click', async () => {
         window.dispatchEvent(new Event('order-completed'));
         window.rewardsWidget.reset({ afterCheckout: true, points: result.rewards?.points });
         paymentMethod.value = '';
+        paymentChoices.forEach(choice => { choice.checked = false; choice.disabled = false; });
         paymentMethod.removeAttribute('aria-invalid');
         paymentMethod.removeAttribute('aria-describedby');
         renderCart();
@@ -312,14 +358,20 @@ document.getElementById('submit').addEventListener('click', async () => {
         showNotice(`Order #${result.orderId} submitted. Total: $${result.total}. Payment: ${result.paymentMethod}.${rewardsNotice}`);
     } catch (error) {
         showNotice(checkoutAttempt ? 'The order status is uncertain. Tap Retry order to check the same order before making changes.' : error.message);
+        if (paymentStatus) paymentStatus.textContent = checkoutAttempt ? 'The order status is uncertain. Retry the same order.' : error.message;
     } finally {
         placingOrder = false;
         document.querySelector('main').inert = false;
         document.querySelectorAll('main button:not(#submit), main input, main select, main details').forEach(control => control.inert = Boolean(checkoutAttempt));
         submitButton.textContent = checkoutAttempt ? 'Retry order' : submitLabel;
         submitButton.disabled = cart.lines.length === 0;
+        if (payButton) {
+            payButton.textContent = checkoutAttempt ? 'Retry order' : 'Pay';
+            payButton.disabled = !paymentMethod.value || Boolean(placingOrder);
+            paymentChoices.forEach(choice => { choice.disabled = Boolean(checkoutAttempt); });
+        }
     }
-});
+}
 
 document.getElementById('print-receipt')?.addEventListener('click', () => window.print());
 document.getElementById('new-order')?.addEventListener('click', () => {

@@ -41,7 +41,7 @@ ALTER TABLE customer_order
     DROP CONSTRAINT IF EXISTS customer_order_payment_method_check;
 ALTER TABLE customer_order
     ADD CONSTRAINT customer_order_payment_method_check
-    CHECK (payment_method IN ('Cash', 'Card', 'Mobile pay'));
+    CHECK (payment_method IN ('Cash', 'Card', 'Gift card', 'Mobile pay'));
 
 CREATE TABLE IF NOT EXISTS order_item (
     order_item_id BIGINT PRIMARY KEY,
