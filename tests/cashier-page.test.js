@@ -7,7 +7,9 @@ test('all order routes expose the shared editor and safely serialize menu data',
     t.mock.method(pool, 'query', async () => ({
         rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', is_seasonal: true, ingredients: ['Black tea', 'Milk'] },
             { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00', is_seasonal: false },
-            { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' }]
+            { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' },
+            { menu_item_id: 4, item_name: 'Chocolate Cookie Slush', current_price: '7.25', available: false },
+            { menu_item_id: 5, item_name: 'Wintermelon Tea', current_price: '5.25', extra_toppings: ['Milk Foam', 'Salted Cheese Foam'] }]
             .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
     }));
     const server = app.listen(0, '127.0.0.1');
@@ -32,7 +34,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.match(html, /<dialog id="drink-editor"/);
     const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
     const levels = {
-        ice: ['100% ice', '50% ice', '25% ice', '0% ice'],
+        ice: ['100% ice', '50% ice', '25% ice', '0% ice', 'Hot'],
         sweetness: ['100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
     };
     const options = [...toppings, ...Object.values(levels).flat()];
@@ -46,7 +48,8 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.ok(bootstrap);
         const data = JSON.parse(bootstrap[1]);
         assert.equal(data.mode, mode);
-        assert.deepEqual(data.toppingPrices, toppings.map(name => [name, 99]));
+        const prices = new Map(data.toppingPrices);
+        for (const topping of [...toppings, 'Milk Foam', 'Salted Cheese Foam']) assert.equal(prices.get(topping), 99);
         assert.deepEqual(data.drinkLevels, levels);
         assert.deepEqual(data.menuItems[0].customizationOptions, options);
         assert.deepEqual(data.menuItems[1].customizationOptions, []);
@@ -57,6 +60,11 @@ test('all order routes expose the shared editor and safely serialize menu data',
             }
         }
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
+        assert.deepEqual(data.menuItems[3].customizationOptions, options);
+        assert.deepEqual(data.menuItems[4].customizationOptions,
+            [...toppings, 'Milk Foam', 'Salted Cheese Foam', ...Object.values(levels).flat()]);
+        assert.match(page, /disabled aria-label="Chocolate Cookie Slush, sold out"/);
+        assert.match(page, /class="drink-stock-status">Sold out<\/span>/);
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
         assert.match(page, /id="menu-search" type="search"/);
@@ -81,16 +89,21 @@ test('all order routes expose the shared editor and safely serialize menu data',
 
 test('checkout charges each topping per drink and saves all selected options', async t => {
     const inserts = [];
+    const deductions = [];
     t.mock.method(pool, 'connect', async () => ({
         async query(sql, values) {
             if (sql.includes('FROM menu_item WHERE')) {
-                return { rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50' }] };
+                return { rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', extra_toppings: ['Milk Foam'] }] };
             }
             if (sql.includes('MAX(order_id)')) return { rows: [{ order_id: 1, order_item_id: 1 }] };
             if (sql.startsWith('INSERT')) inserts.push(values);
             if (sql.includes('FROM menu_item_ingredient')) {
                 return { rowCount: 1, rows: [{ inventory_item_id: 4, quantity_required: '1' }] };
             }
+            if (sql.includes('SELECT inventory_item_id, item_name FROM inventory_item')) {
+                return { rows: [{ inventory_item_id: 5, item_name: 'Milk Foam' }] };
+            }
+            if (sql.startsWith('UPDATE inventory_item')) deductions.push(values);
             return { rowCount: 1 };
         },
         release() {}
@@ -106,13 +119,14 @@ test('checkout charges each topping per drink and saves all selected options', a
             items: [{ menuItemId: 1, quantity: 2, customizations }]
         })
     });
-    for (const customizations of [['100% ice', '0% ice'], ['100% sweetness', '25% sweetness']]) {
+    for (const customizations of [['100% ice', '0% ice'], ['Hot', '0% ice'], ['100% sweetness', '25% sweetness'], ['Tiramisu Cheese Foam']]) {
         assert.equal((await submitOrder(customizations)).status, 400);
     }
     assert.deepEqual(inserts, []);
 
-    const response = await submitOrder(['Lychee Jelly', 'Boba', '50% ice', '0% sweetness']);
+    const response = await submitOrder(['Milk Foam', 'Boba', 'Hot', '0% sweetness']);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).subtotal, '12.96');
-    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Lychee Jelly, Boba, 50% ice, 0% sweetness']]);
+    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Milk Foam, Boba, Hot, 0% sweetness']]);
+    assert.deepEqual(deductions, [[2, 4], [0.1, 5]]);
 });

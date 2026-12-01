@@ -75,6 +75,34 @@ On first startup after the update, `db/menu-sections.sql` migrates the existing
 section names, order, and item groupings into PostgreSQL. Subsequent startups
 preserve manager edits.
 
+### Researched menu expansion
+
+The expansion uses the five largest brand counts in one U.S. store directory
+as its research scope. The sources are [the U.S. listing counts](https://whatstoresareopen.com/open-near-me/boba/),
+[Kung Fu Tea's drink menu](https://www.kungfutea.com/our-drinks/),
+[Gong cha's U.S. product menu](https://www.gong-cha.com/usa/us-en/our-products) and [regional menu](https://www.gongchatea.com/our-menu),
+[Sharetea's category menus](https://www.1992sharetea.com/drinks-menu-2024),
+[Ding Tea Balboa's menu](https://dingteabalboa.com/menu/), and
+[Happy Lemon USA's menu](https://www.happylemonusa.com/menu/) with [its Cedar Park menu](https://happylemoncedarpark.com/).
+The catalog uses generic shop names and combines overlapping drinks. It covers
+the public menus and listed seasonal selections reviewed in December 2026.
+Branch-exclusive items and seasonal selections can vary by location and date.
+Recipes and prices are shop defaults that managers can edit.
+
+To review the proposed additions for a configured database, run
+`node db/import-menu-expansion.js`. Run `node db/import-menu-expansion.js --apply`
+to apply the updates in one transaction. The importer moves the existing brewed
+classics to **Classic Teas**, adds specialty combinations and new drinks with
+recipes, and preserves existing item IDs, prices, recipes, and order history.
+New ingredients start at zero stock. Menu items show **Sold out** until their
+recipe can be made from the quantities entered under **Manager → Inventory**.
+
+The catalog consolidation keeps one base item per variant family. Extra
+toppings such as milk foam appear in that item's customization dialog, at the
+standard $0.99 per topping. To preview the consolidation for another database,
+run `node db/consolidate-menu.js`. Pass `--apply` to update that database.
+Archived variants retain their IDs and names for past orders.
+
 ## Kiosk ingredient lists
 
 On `/kiosk`, customers can expand **Ingredients** on a menu item to see the
