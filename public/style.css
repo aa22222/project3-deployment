@@ -962,6 +962,35 @@ aside {
   display: grid;
   gap: 12px;
 }
+.kitchen-done-section {
+  margin-top: 24px;
+  padding: 16px;
+  background: #e7dfd5;
+  border-top: 4px solid var(--green-dark);
+}
+.kitchen-done-section h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 12px;
+}
+.kitchen-done-orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  max-height: 360px;
+  gap: 12px;
+  padding: 2px 6px 2px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.kitchen-done-card { align-self: start; }
+.kitchen-order-done-time {
+  display: block;
+  margin-top: 4px;
+  color: var(--green-dark);
+  font-size: .85rem;
+  font-weight: 700;
+}
 .kitchen-order-card[draggable] {
   cursor: grab;
 }

@@ -525,15 +525,19 @@ app.post('/orders', async (req, res) => {
 app.get('/api/kitchen/orders', async (req, res) => {
     try {
         const result = await pool.query(
-            'WITH kitchen_queue AS (' +
-            'SELECT co.order_id, co.order_time AT TIME ZONE \'UTC\' AS order_time, co.total_price, COALESCE(kos.status, \'New\') AS status ' +
+            'WITH kitchen_queue AS ((' +
+            'SELECT co.order_id, co.order_time AT TIME ZONE \'UTC\' AS order_time, co.total_price, COALESCE(kos.status, \'New\') AS status, kos.updated_at AS status_updated_at ' +
             'FROM customer_order co ' +
             'LEFT JOIN kitchen_order_status kos ON kos.order_id = co.order_id ' +
             'WHERE co.order_time >= (CURRENT_TIMESTAMP AT TIME ZONE \'UTC\') - INTERVAL \'24 hours\' ' +
             'AND COALESCE(kos.status, \'New\') NOT IN (\'Cancelled\', \'Done\') ' +
-            'ORDER BY co.order_time ASC, co.order_id ASC LIMIT 100' +
+            'ORDER BY co.order_time ASC, co.order_id ASC LIMIT 100) ' +
+            'UNION ALL (' +
+            'SELECT co.order_id, co.order_time AT TIME ZONE \'UTC\' AS order_time, co.total_price, kos.status, kos.updated_at AS status_updated_at ' +
+            'FROM customer_order co JOIN kitchen_order_status kos ON kos.order_id = co.order_id ' +
+            'WHERE kos.status = \'Done\' AND kos.updated_at >= CURRENT_TIMESTAMP - INTERVAL \'1 hour\')' +
             ') ' +
-            'SELECT q.order_id, q.order_time, q.total_price, oi.menu_item_id, mi.item_name, ' +
+            'SELECT q.order_id, q.order_time, q.total_price, q.status_updated_at, oi.menu_item_id, mi.item_name, ' +
             'oi.quantity, oi.unit_price, oi.customizations, q.status ' +
             'FROM kitchen_queue q ' +
             'JOIN order_item oi ON oi.order_id = q.order_id ' +
@@ -547,6 +551,7 @@ app.get('/api/kitchen/orders', async (req, res) => {
                 ordersById.set(orderId, {
                     orderId,
                     orderTime: row.order_time,
+                    statusUpdatedAt: row.status_updated_at,
                     total: Number(row.total_price).toFixed(2),
                     items: [],
                     status: row.status || 'New'
@@ -575,12 +580,13 @@ app.patch('/api/kitchen/orders/:orderId/status', async (req, res) => {
     try {
         const existingOrder = await pool.query('SELECT 1 FROM customer_order WHERE order_id = $1', [orderId]);
         if (existingOrder.rowCount === 0) return res.status(404).json({ error: 'Order not found.' });
-        await pool.query(
+        const updated = await pool.query(
             'INSERT INTO kitchen_order_status(order_id, status, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ' +
-            'ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP',
+            'ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP ' +
+            'RETURNING updated_at',
             [orderId, status]
         );
-        return res.json({ orderId, status });
+        return res.json({ orderId, status, statusUpdatedAt: updated.rows[0].updated_at });
     } catch (error) {
         console.error('Could not update kitchen order:', error);
         return res.status(500).json({ error: 'Could not update the order.' });

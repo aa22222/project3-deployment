@@ -26,6 +26,10 @@
             </section>
             <% }); %>
         </section>
+        <section class="kitchen-done-section" aria-labelledby="recently-done-title">
+            <h3 id="recently-done-title">Recently Done <span class="column-count" id="recently-done-count">0</span></h3>
+            <div class="kitchen-done-orders" id="recently-done-orders" role="list" aria-label="Orders marked done in the last hour"></div>
+        </section>
     </main>
     <dialog id="kitchen-done" aria-labelledby="done-title">
         <h2 id="done-title">Mark order done</h2>
@@ -75,6 +79,9 @@
             const visibleOrders = orders
                 .filter(order => order.status !== 'Done' && order.status !== 'Cancelled')
                 .sort((a, b) => new Date(a.orderTime) - new Date(b.orderTime));
+            const recentlyDoneOrders = orders
+                .filter(order => order.status === 'Done' && Date.now() - new Date(order.statusUpdatedAt).getTime() < 60 * 60 * 1000)
+                .sort((a, b) => new Date(b.statusUpdatedAt) - new Date(a.statusUpdatedAt));
             message.hidden = visibleOrders.length > 0;
             message.textContent = 'No orders yet.';
             orderGrid.querySelectorAll('[data-column]').forEach(column => {
@@ -101,6 +108,19 @@
                     </article>`;
                 }).join('') || '<p class="column-empty">No orders</p>';
             });
+            document.getElementById('recently-done-count').textContent = recentlyDoneOrders.length;
+            document.getElementById('recently-done-orders').innerHTML = recentlyDoneOrders.map(order => {
+                const items = order.items.map(item => `
+                    <li class="kitchen-order-item">
+                        <span class="item-quantity">${Number(item.quantity)}x</span>
+                        <span><strong>${escapeHtml(item.name)}</strong>${item.customizations ? `<small>${escapeHtml(item.customizations)}</small>` : ''}</span>
+                    </li>`).join('');
+                return `<article class="panel kitchen-order-card kitchen-done-card" role="listitem">
+                    <div class="kitchen-order-heading"><div><strong class="kitchen-order-number">Order #${order.orderId}</strong><span class="kitchen-order-time">${timeLabel(order.orderTime)}</span><span class="kitchen-order-done-time">Done ${timeLabel(order.statusUpdatedAt)}</span></div></div>
+                    <ul class="kitchen-order-items">${items}</ul>
+                    <div class="kitchen-order-total"><span>${order.items.reduce((sum, item) => sum + Number(item.quantity), 0)} drinks</span><strong>${money(order.total)}</strong></div>
+                </article>`;
+            }).join('') || '<p class="column-empty">No orders completed in the last hour.</p>';
             if (focus) restoreTicketFocus(focus);
         }
 
@@ -113,8 +133,13 @@
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || 'Could not load orders.');
                 if (saving || dragging || currentRevision !== revision) return;
-                if (!loaded || JSON.stringify(orders) !== JSON.stringify(result)) {
-                    orders = result;
+                const serverOrderIds = new Set(result.map(order => order.orderId));
+                const localRecentDone = orders.filter(order => order.status === 'Done'
+                    && Date.now() - new Date(order.statusUpdatedAt).getTime() < 60 * 60 * 1000
+                    && !serverOrderIds.has(order.orderId));
+                const refreshedOrders = [...result, ...localRecentDone];
+                if (!loaded || JSON.stringify(orders) !== JSON.stringify(refreshedOrders)) {
+                    orders = refreshedOrders;
                     renderOrders();
                     loaded = true;
                 }
@@ -153,7 +178,8 @@
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || 'Could not update the order.');
                 order.status = result.status;
-                if (['Done', 'Cancelled'].includes(result.status)) {
+                order.statusUpdatedAt = result.statusUpdatedAt || new Date().toISOString();
+                if (result.status === 'Cancelled') {
                     orders = orders.filter(item => item.orderId !== orderId);
                 }
                 renderOrders();
