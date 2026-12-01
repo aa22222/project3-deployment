@@ -9,6 +9,7 @@ const { createTranslationRouter } = require('./lib/translation');
 const { createWeatherRouter } = require('./lib/weather');
 const { createAssistantRouter } = require('./lib/assistant');
 const { registerStaffAuth } = require('./lib/staff-auth');
+const { standardToppings, toppingPrices, extraToppingRecipes } = require('./lib/menu-toppings');
 
 // Create express app
 const app = express();
@@ -19,24 +20,20 @@ function getMenuImage(itemName) {
         .find(file => fs.existsSync(path.join(__dirname, 'public', 'images', 'menu', file)));
     return filename ? `/images/menu/${filename}` : null;
 }
-const toppingPrices = new Map([
-    ['Boba', 99],
-    ['Lychee Jelly', 99],
-    ['Mango Popping Boba', 99],
-    ['Pudding', 99],
-    ['Grass Jelly', 99],
-    ['Coconut Jelly', 99]
-]);
 const drinkLevels = Object.fromEntries(['ice', 'sweetness'].map(name => [
     name, [100, 50, 25, 0].map(percent => `${percent}% ${name}`)
 ]));
+drinkLevels.ice.push('Hot');
 const levelOptions = Object.values(drinkLevels);
-const drinkCustomizations = [...toppingPrices.keys(), ...levelOptions.flat()];
-function getAvailableCustomizations(itemName) {
+const drinkLevelsFlat = levelOptions.flat();
+function getAvailableCustomizations(itemName, extraToppings = []) {
     const name = String(itemName).toLowerCase();
-    const isFood = /\b(mochi|soup|pie|cake|cookie|pastry|sandwich|salad|snack)\b/.test(name);
-    const isDrink = /\b(tea|smoothie|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milkshake|drink)\b/.test(name);
-    return isDrink && !isFood ? drinkCustomizations : [];
+    const isFood = /\b(mochi|soup|pastry|sandwich|salad|snack|waffle)\b|\b(pie|cake|cookie)(?:$| with )/.test(name);
+    const isDrink = /\b(tea|smoothie|slush|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milk|milkshake|drink|punch|refresher|oolong)\b/.test(name);
+    const isCustomizableDrink = isDrink && !isFood;
+    const toppings = new Set([...(isCustomizableDrink ? standardToppings : []), ...extraToppings]);
+    const availableToppings = [...toppingPrices.keys()].filter(topping => toppings.has(topping));
+    return isCustomizableDrink ? [...availableToppings, ...drinkLevelsFlat] : availableToppings;
 }
 const kitchenOrderStatuses = new Set(['New', 'Preparing', 'Ready', 'Cancelled', 'Done']);
 
@@ -71,23 +68,25 @@ registerXReport(app, pool);
 async function loadMenu() {
     const { rows } = await pool.query(
         'SELECT s.section_id, s.name AS section_name, s.description AS section_description, s.display_order, ' +
-        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal, ' +
-        '(SELECT COALESCE(array_agg(inv.item_name ORDER BY inv.item_name), ARRAY[]::varchar[]) ' +
-        'FROM menu_item_ingredient recipe JOIN inventory_item inv USING (inventory_item_id) ' +
-        'WHERE recipe.menu_item_id = i.menu_item_id) AS ingredients ' +
+        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal, i.extra_toppings, recipe.ingredients, recipe.available ' +
         'FROM menu_section s LEFT JOIN menu_item i ON i.section_id = s.section_id AND i.deleted_at IS NULL ' +
+        'LEFT JOIN LATERAL (SELECT array_agg(inv.item_name ORDER BY inv.item_name) FILTER (WHERE inv.item_type <> \'supply\') AS ingredients, ' +
+        'COALESCE(bool_and(inv.quantity_in_stock >= r.quantity_required), false) AS available ' +
+        'FROM menu_item_ingredient r JOIN inventory_item inv USING (inventory_item_id) WHERE r.menu_item_id = i.menu_item_id) recipe ON true ' +
         'ORDER BY i.item_name, s.section_id'
     );
     const sections = new Map();
     const menuItems = [];
     for (const row of rows) {
-        const { section_id, section_name, section_description, display_order, menu_item_id, item_name, current_price, is_seasonal } = row;
+        const { section_id, section_name, section_description, display_order, menu_item_id, item_name, current_price, is_seasonal, available, extra_toppings } = row;
         sections.set(section_id, { section_id, name: section_name, description: section_description, display_order });
         if (menu_item_id != null) menuItems.push({
             menu_item_id,
             item_name,
             current_price,
             is_seasonal,
+            extra_toppings,
+            available,
             ingredients: Array.isArray(row.ingredients) ? row.ingredients : [],
             section_id
         });
@@ -102,10 +101,13 @@ async function renderOrderPage(req, res, view, pageTitle) {
         const menuItems = menu.menuItems.map(item => ({
             ...item,
             imageUrl: getMenuImage(item.item_name),
-            customizations: getAvailableCustomizations(item.item_name)
+            customizations: getAvailableCustomizations(item.item_name, item.extra_toppings)
         }));
         const categories = new Map(menu.menuSections.map(section => [section.section_id, { ...section, items: [] }]));
         for (const item of menuItems) categories.get(item.section_id).items.push(item);
+        for (const category of categories.values()) {
+            category.items.sort((a, b) => Number(a.available === false) - Number(b.available === false));
+        }
         res.render(view, {
             menuItems,
             pageTitle,
@@ -457,7 +459,7 @@ app.post('/orders', async (req, res) => {
         await client.query('LOCK TABLE inventory_item IN ROW EXCLUSIVE MODE');
 
         const menuResult = await client.query(
-            'SELECT menu_item_id, item_name, current_price FROM menu_item ' +
+            'SELECT menu_item_id, item_name, current_price, extra_toppings FROM menu_item ' +
             'WHERE menu_item_id = ANY($1::int[]) AND deleted_at IS NULL FOR SHARE',
             [submittedItems.map(item => Number(item.menuItemId))]
         );
@@ -470,7 +472,7 @@ app.post('/orders', async (req, res) => {
             if (!menuItem) {
                 throw Object.assign(new Error('An item is no longer available. Remove it from your order and try again.'), { status: 400 });
             }
-            const allowedCustomizations = new Set(getAvailableCustomizations(menuItem.item_name));
+            const allowedCustomizations = new Set(getAvailableCustomizations(menuItem.item_name, menuItem.extra_toppings));
             if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
                 customizations.some(value => !allowedCustomizations.has(value)) ||
                 new Set(customizations).size !== customizations.length ||
@@ -509,7 +511,25 @@ app.post('/orders', async (req, res) => {
             if (recipe.rowCount === 0) {
                 throw new Error(`${item.menuItem.item_name} has no inventory recipe configured.`);
             }
-            for (const ingredient of recipe.rows) {
+            const extraRecipe = new Map();
+            for (const name of item.customizations) {
+                if (!Object.hasOwn(extraToppingRecipes, name)) continue;
+                for (const [ingredient, quantity] of Object.entries(extraToppingRecipes[name])) {
+                    extraRecipe.set(ingredient, (extraRecipe.get(ingredient) ?? 0) + quantity);
+                }
+            }
+            const ingredients = [...recipe.rows];
+            if (extraRecipe.size) {
+                const { rows } = await client.query(
+                    'SELECT inventory_item_id, item_name FROM inventory_item WHERE item_name = ANY($1::text[])',
+                    [[...extraRecipe.keys()]]
+                );
+                if (rows.length !== extraRecipe.size) throw new Error('A selected topping has no inventory recipe configured.');
+                ingredients.push(...rows.map(row => ({
+                    inventory_item_id: row.inventory_item_id, quantity_required: extraRecipe.get(row.item_name)
+                })));
+            }
+            for (const ingredient of ingredients) {
                 const deduction = Number(ingredient.quantity_required) * item.quantity;
                 const stock = await client.query(
                     'UPDATE inventory_item SET quantity_in_stock = quantity_in_stock - $1 ' +
@@ -616,6 +636,7 @@ async function startServer() {
     await pool.query(schema);
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-sections.sql'), 'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-item-deletion.sql'), 'utf8'));
+    await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-topping-options.sql'), 'utf8'));
     app.listen(port, () => {
         console.log(`Example app listening at http://localhost:${port}`);
     });

@@ -6,8 +6,11 @@ test('mobile and kiosk render the complete PostgreSQL menu with saved sections, 
     let server;
     try {
         const { rows } = await pool.query(
-            'SELECT i.menu_item_id, i.current_price, i.section_id FROM menu_item i ' +
-            'JOIN menu_section s USING (section_id) WHERE i.deleted_at IS NULL ORDER BY s.display_order, s.section_id, i.item_name'
+            'SELECT i.menu_item_id, i.current_price, i.section_id, i.item_name, EXISTS (' +
+            'SELECT 1 FROM menu_item_ingredient r JOIN inventory_item inv USING (inventory_item_id) ' +
+            'WHERE r.menu_item_id = i.menu_item_id HAVING bool_and(inv.quantity_in_stock >= r.quantity_required)' +
+            ') AS available FROM menu_item i JOIN menu_section s USING (section_id) WHERE i.deleted_at IS NULL ' +
+            'ORDER BY s.display_order, s.section_id, available DESC, i.item_name'
         );
         const expectedSections = [...new Set(rows.map(row => row.section_id))];
         await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
@@ -17,6 +20,7 @@ test('mobile and kiosk render the complete PostgreSQL menu with saved sections, 
             const response = await fetch(base + route);
             assert.equal(response.status, 200);
             const html = await response.text();
+            assert.equal((html.match(/class="drink-stock-status"/g) || []).length, rows.filter(row => !row.available).length);
             const sections = [...html.matchAll(/<section class="kiosk-menu-category" id="kiosk-category-(\d+)"[^>]*>([\s\S]*?)<\/section>/g)];
             assert.deepEqual(sections.map(match => Number(match[1])), expectedSections);
             for (const [, id, markup] of sections) {

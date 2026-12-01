@@ -1,0 +1,1 @@
+ALTER TABLE menu_item ADD COLUMN IF NOT EXISTS extra_toppings TEXT[] NOT NULL DEFAULT '{}';

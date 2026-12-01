@@ -436,6 +436,14 @@ aside {
   flex-wrap: wrap;
   column-gap: 16px;
 }
+.order-page .drink:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.drink-stock-status {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
 .editor-total {
   display: flex;
   justify-content: space-between;
