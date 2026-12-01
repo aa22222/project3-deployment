@@ -46,10 +46,10 @@
                 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo</a>
             </details>
             <script src="/weather.js" defer></script>
-            <% } %>
             <label class="menu-search" for="menu-search">Find a menu item</label>
             <input id="menu-search" type="search" autocomplete="off" aria-controls="menu">
             <p id="menu-results" role="status" aria-atomic="true"></p>
+            <% } %>
             <div id="menu">
                 <% kioskMenuCategories.forEach(category => { %>
                 <section class="kiosk-menu-category<%= isCustomer ? '' : ' cashier-menu-category' %>" id="kiosk-category-<%= category.section_id %>" aria-labelledby="category-<%= category.section_id %>" tabindex="-1">

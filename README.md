@@ -98,7 +98,7 @@ New ingredients start at zero stock. Menu items show **Sold out** until their
 recipe can be made from the quantities entered under **Manager → Inventory**.
 
 The catalog consolidation keeps one base item per variant family. Extra
-toppings such as milk foam appear in that item's customization dialog, at the
+toppings such as crystal boba appear in that item's customization dialog, at the
 standard $0.99 per topping. To preview the consolidation for another database,
 run `node db/consolidate-menu.js`. Pass `--apply` to update that database.
 Archived variants retain their IDs and names for past orders.

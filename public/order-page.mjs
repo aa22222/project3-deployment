@@ -61,9 +61,10 @@ categoryDisclosure?.addEventListener('focusout', event => {
 });
 
 const search = byId('menu-search');
+const menuFocusTarget = search ?? byId('menu-heading');
 const cards = [...document.querySelectorAll('.drink')];
 const categories = [...document.querySelectorAll('.kiosk-menu-category')];
-search.addEventListener('input', () => {
+search?.addEventListener('input', () => {
     const query = search.value.trim().toLocaleLowerCase();
     let matches = 0;
     for (const card of cards) {
@@ -153,7 +154,7 @@ form.addEventListener('input', event => {
 });
 function closeEditor() {
     editor.close();
-    (cartButton(editorFocusId) || (editorTrigger?.isConnected ? editorTrigger : search)).focus();
+    (cartButton(editorFocusId) || (editorTrigger?.isConnected ? editorTrigger : menuFocusTarget)).focus();
     draft = null;
 }
 byId('cancel-drink').addEventListener('click', closeEditor);
@@ -386,7 +387,7 @@ async function submitOrder() {
 document.getElementById('print-receipt')?.addEventListener('click', () => window.print());
 document.getElementById('new-order')?.addEventListener('click', () => {
     document.getElementById('receipt').close();
-    search.focus();
+    menuFocusTarget.focus();
 });
 
 renderCart();
