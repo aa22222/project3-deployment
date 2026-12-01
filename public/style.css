@@ -814,8 +814,22 @@ aside {
   display: block;
   max-width: 960px;
   min-height: calc(100vh - 85px);
-  padding: 44px 22px 64px;
+  padding: 28px 22px 64px;
   margin: auto;
+}
+
+.portal-brand {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 20px;
+}
+
+.portal-brand img {
+  display: block;
+  width: 304px;
+  height: 304px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .portal-grid {
@@ -878,7 +892,12 @@ aside {
   }
 
   .portal-main {
-    padding: 32px 14px 48px;
+    padding: 24px 14px 48px;
+  }
+
+  .portal-brand img {
+    width: 256px;
+    height: 256px;
   }
 
   .portal-grid {
