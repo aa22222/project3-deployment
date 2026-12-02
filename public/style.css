@@ -436,6 +436,15 @@ aside {
   flex-wrap: wrap;
   column-gap: 16px;
 }
+#sweetness-options .drink-level-options {
+  flex-wrap: nowrap;
+  column-gap: 8px;
+}
+#sweetness-options .drink-option {
+  gap: 5px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
 .order-page .drink:disabled {
   cursor: default;
   opacity: 1;

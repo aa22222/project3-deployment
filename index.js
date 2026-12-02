@@ -28,7 +28,8 @@ function getMenuImage(itemName) {
     return filename ? `/images/menu/${filename}` : null;
 }
 const drinkLevels = Object.fromEntries(['ice', 'sweetness'].map(name => [
-    name, [100, 50, 25, 0].map(percent => `${percent}% ${name}`)
+    name, (name === 'sweetness' ? [125, 100, 50, 25, 0] : [100, 50, 25, 0])
+        .map(percent => `${percent}% ${name}`)
 ]));
 drinkLevels.ice.push('Hot');
 const levelOptions = Object.values(drinkLevels);
@@ -40,7 +41,10 @@ function getAvailableCustomizations(itemName, extraToppings = []) {
     const isCustomizableDrink = isDrink && !isFood;
     const toppings = new Set([...(isCustomizableDrink ? standardToppings : []), ...extraToppings]);
     const availableToppings = [...toppingPrices.keys()].filter(topping => toppings.has(topping));
-    return isCustomizableDrink ? [...availableToppings, ...drinkLevelsFlat] : availableToppings;
+    const levels = /\b(smoothie|slush)\b/.test(name)
+        ? drinkLevelsFlat.filter(level => !drinkLevels.ice.includes(level))
+        : drinkLevelsFlat;
+    return isCustomizableDrink ? [...availableToppings, ...levels] : availableToppings;
 }
 const kitchenOrderStatuses = new Set(['New', 'Preparing', 'Ready', 'Cancelled', 'Done']);
 
