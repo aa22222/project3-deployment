@@ -14,9 +14,16 @@ const { standardToppings, toppingPrices, extraToppingRecipes } = require('./lib/
 // Create express app
 const app = express();
 const port = Number(process.env.PORT) || 3000;
+const menuImageAliases = {
+    'taro-milk-drink': 'taro-milk',
+    'passion-fruit-black-tea': 'passion-fruit-tea',
+    'grapefruit-black-tea': 'grapefruit-tea',
+    'lemon-jasmine-tea': 'lemon-green-tea'
+};
 function getMenuImage(itemName) {
     const name = String(itemName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const filename = ['png', 'jpg', 'webp'].map(extension => `${name}.${extension}`)
+    const imageName = menuImageAliases[name] || name;
+    const filename = ['png', 'jpg', 'webp'].map(extension => `${imageName}.${extension}`)
         .find(file => fs.existsSync(path.join(__dirname, 'public', 'images', 'menu', file)));
     return filename ? `/images/menu/${filename}` : null;
 }
