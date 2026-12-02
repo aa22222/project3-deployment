@@ -35,7 +35,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
     const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
     const levels = {
         ice: ['100% ice', '50% ice', '25% ice', '0% ice', 'Hot'],
-        sweetness: ['100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
+        sweetness: ['125% sweetness', '100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
     };
     const options = [...toppings, ...Object.values(levels).flat()];
     assert.ok(html.includes(`data-customizations="${options.join('|')}"`));
@@ -56,12 +56,12 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.deepEqual(data.menuItems[1].customizationOptions, []);
         for (const name of toppings) assert.ok(page.includes(`name="topping" value="${name}" type="checkbox"`));
         for (const [name, values] of Object.entries(levels)) {
-            for (const [index, value] of values.entries()) {
-                assert.ok(page.includes(`name="${name}" value="${value}"${index === 0 ? ' checked' : ''}>`));
+            for (const value of values) {
+                assert.ok(page.includes(`name="${name}" value="${value}"${value === '100% ' + name ? ' checked' : ''}>`));
             }
         }
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
-        assert.deepEqual(data.menuItems[3].customizationOptions, options);
+        assert.deepEqual(data.menuItems[3].customizationOptions, [...toppings, ...levels.sweetness]);
         assert.deepEqual(data.menuItems[4].customizationOptions, options);
         assert.match(page, /disabled aria-label="Chocolate Cookie Slush, sold out"/);
         assert.match(page, /class="drink-stock-status">Sold out<\/span>/);
@@ -70,7 +70,9 @@ test('all order routes expose the shared editor and safely serialize menu data',
         if (mode === 'cashier') {
             assert.doesNotMatch(page, /id="menu-search"|id="menu-results"|Find a menu item/);
             assert.doesNotMatch(page, /data-text-scale|data-display-contrast|id="page-language"/);
+            assert.match(page, /class="cashier-order-scroll"[\s\S]*?id="cart"[\s\S]*?id="rewards-panel"[\s\S]*?<\/details>\s*<\/div>\s*<div class="checkout">[\s\S]*?id="submit"/);
         } else {
+            assert.doesNotMatch(page, /class="cashier-order-scroll"/);
             assert.match(page, /id="menu-search" type="search"/);
             assert.match(page, /id="menu-results"/);
             const pageBeforeDialogs = page.split('<dialog')[0];

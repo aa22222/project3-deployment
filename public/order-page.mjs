@@ -86,6 +86,7 @@ search?.addEventListener('input', () => {
 
 const editor = byId('drink-editor');
 const form = byId('drink-form');
+const cashierOrderScroll = document.querySelector('.cashier-order-scroll');
 const toppingOptions = byId('topping-options');
 const toppingInputs = [...toppingOptions.querySelectorAll('[name="topping"]')];
 const wholeQuantity = { value: 1, max: 1000 };
@@ -117,7 +118,8 @@ function openEditor(line, trigger) {
     for (const [name, options] of drinkLevels) {
         const fieldset = byId(`${name}-options`);
         fieldset.hidden = fieldset.disabled = !options.some(value => available.includes(value));
-        form.elements[name].value = line.customizations.find(value => options.includes(value)) ?? options[0];
+        const savedLevel = line.customizations.find(value => options.includes(value));
+        if (savedLevel !== undefined) form.elements[name].value = savedLevel;
     }
     byId('editor-no-customizations').hidden = available.length > 0;
     byId('editor-title').textContent = `Customize ${line.name}`;
@@ -177,7 +179,8 @@ form.addEventListener('submit', event => {
     if (!draft || placingOrder || checkoutAttempt) return;
     const quantity = activeQuantity();
     const changes = { quantity: quantity.value, customizations: editorChoices() };
-    const result = !draft.lineId ? addLine(cart, { ...draft, ...changes }) :
+    const addingItem = !draft.lineId;
+    const result = addingItem ? addLine(cart, { ...draft, ...changes }) :
         form.elements.scope.value === 'some' ? editSubset(cart, draft.lineId, changes.quantity, changes.customizations) :
         editWholeLine(cart, draft.lineId, changes);
     if (result.error === 'quantity') {
@@ -193,6 +196,11 @@ form.addEventListener('submit', event => {
     renderCart(result.unchanged ? `Options for ${draft.name} are unchanged.` :
         draft.lineId ? `Updated ${draft.name}.` : `Added ${draft.name}.`);
     closeEditor();
+    if (addingItem && cashierOrderScroll) {
+        const newestItem = byId('cart').lastElementChild;
+        const visibleBottom = cashierOrderScroll.getBoundingClientRect().top + cashierOrderScroll.clientHeight;
+        cashierOrderScroll.scrollTop += newestItem.getBoundingClientRect().bottom - visibleBottom;
+    }
 });
 
 for (const card of cards) {

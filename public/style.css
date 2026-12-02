@@ -1295,18 +1295,28 @@ aside {
   justify-content: space-between;
   gap: 12px;
 }
-.cashier-page aside {
-  position: sticky;
-  top: 20px;
-}
 .total span:first-child {
   align-self: center;
   font-size: 0.8rem;
   letter-spacing: 0.08em;
 }
-@media (max-width: 850px) {
-  .cashier-page aside {
-    position: static;
+@media (min-width: 851px) and (min-height: 560px) {
+  html:not([data-text-scale="150"], [data-text-scale="200"]) .cashier-page aside {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100dvh - 40px);
+    min-height: 0;
+  }
+  html:not([data-text-scale="150"], [data-text-scale="200"]) .cashier-order-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
+    padding: 4px;
+    margin: -4px;
+  }
+  .cashier-page aside > :is(.cart-title, .checkout) {
+    flex-shrink: 0;
   }
 }
 

@@ -94,12 +94,17 @@
         </section>
         <aside class="panel" aria-labelledby="order-heading">
             <h2 tabindex="-1" id="order-heading" class="cart-title">Order <% if (hasEditor) { %><span id="order-count">0 items</span><% } else { %><span class="cart-hint">— tap × to remove</span><% } %></h2>
+            <% if (!isCustomer) { %><div class="cashier-order-scroll"><% } %>
             <div id="cart" role="list" aria-label="Current order"></div>
             <p id="cart-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
             <button id="undo-remove" type="button" hidden>Undo removal</button>
             <p id="cart-error" role="alert"></p>
-            <div class="checkout">
+            <% if (isCustomer) { %><div class="checkout"><% } %>
                 <%- include('partials/rewards') %>
+            <% if (!isCustomer) { %>
+            </div>
+            <div class="checkout">
+            <% } %>
                 <% if (isMobile) { %><p class="mobile-payment-note">Payment is collected at pickup. Choose how you plan to pay.</p><% } %>
                 <% if (!isKiosk) { %><label class="payment-label" for="payment-method">Payment method</label><% } %>
                 <select id="payment-method" name="paymentMethod" <%= isKiosk ? 'hidden aria-hidden="true"' : 'required' %>>
@@ -189,8 +194,8 @@
                 <fieldset id="<%= name %>-options">
                     <legend><%= legend %></legend>
                     <div class="drink-level-options">
-                        <% for (const [index, value] of drinkLevels[name].entries()) { %>
-                            <label class="drink-option"><input type="radio" name="<%= name %>" value="<%= value %>"<%= index === 0 ? ' checked' : '' %>> <%= value.split(' ')[0] %></label>
+                        <% for (const value of drinkLevels[name]) { %>
+                            <label class="drink-option"><input type="radio" name="<%= name %>" value="<%= value %>"<%= value === '100% ' + name ? ' checked' : '' %>> <%= value.split(' ')[0] %></label>
                         <% } %>
                     </div>
                 </fieldset>
