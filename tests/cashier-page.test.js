@@ -69,9 +69,14 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.match(page, /<dialog id="drink-editor"/);
         if (mode === 'cashier') {
             assert.doesNotMatch(page, /id="menu-search"|id="menu-results"|Find a menu item/);
+            assert.doesNotMatch(page, /data-text-scale|data-display-contrast|id="page-language"/);
         } else {
             assert.match(page, /id="menu-search" type="search"/);
             assert.match(page, /id="menu-results"/);
+            assert.match(page, /id="page-language"/);
+            const receipt = page.match(/<dialog id="receipt"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+            assert.match(receipt, /data-text-scale/);
+            assert.match(receipt, /data-display-contrast/);
         }
         assert.match(page, /id="category-8">Shop favorites/);
         if (mode === 'kiosk') {
