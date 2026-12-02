@@ -73,10 +73,19 @@ test('all order routes expose the shared editor and safely serialize menu data',
         } else {
             assert.match(page, /id="menu-search" type="search"/);
             assert.match(page, /id="menu-results"/);
-            assert.match(page, /id="page-language"/);
-            const receipt = page.match(/<dialog id="receipt"[^>]*>([\s\S]*?)<\/dialog>/)[1];
-            assert.match(receipt, /data-text-scale/);
-            assert.match(receipt, /data-display-contrast/);
+            const pageBeforeDialogs = page.split('<dialog')[0];
+            assert.match(pageBeforeDialogs, /id="page-language"/);
+            assert.match(pageBeforeDialogs, /data-text-scale/);
+            assert.match(pageBeforeDialogs, /data-display-contrast/);
+            if (mode === 'kiosk') {
+                for (const [dialog] of page.matchAll(/<dialog\b[\s\S]*?<\/dialog>/g)) {
+                    assert.doesNotMatch(dialog, /data-text-scale|data-display-contrast|id="page-language"/);
+                }
+            } else {
+                const receipt = page.match(/<dialog id="receipt"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+                assert.match(receipt, /data-text-scale/);
+                assert.match(receipt, /data-display-contrast/);
+            }
         }
         assert.match(page, /id="category-8">Shop favorites/);
         if (mode === 'kiosk') {

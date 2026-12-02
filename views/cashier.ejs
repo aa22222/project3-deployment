@@ -160,7 +160,7 @@
             <p id="receipt-rewards" hidden></p>
             <div class="receipt-total"><span>Total</span><strong id="receipt-total"></strong></div>
             <p class="receipt-thanks">Thank you!</p>
-            <% if (isCustomer) { %><%- include('partials/accessibility-controls') %><% } %>
+            <% if (isMobile) { %><%- include('partials/accessibility-controls') %><% } %>
             <div class="receipt-actions">
                 <button id="print-receipt" type="button">Print receipt</button>
                 <button id="new-order" type="button">New order</button>
@@ -171,7 +171,7 @@
     <dialog id="drink-editor" aria-labelledby="editor-title" aria-describedby="editor-hint">
         <form id="drink-form" novalidate>
             <h2 id="editor-title">Customize item</h2>
-            <% if (isCustomer) { %><%- include('partials/accessibility-controls') %><% } %>
+            <% if (isMobile) { %><%- include('partials/accessibility-controls') %><% } %>
             <p id="editor-hint">Choose quantity and options for this item.</p>
             <p>Base price <span id="editor-price"></span></p>
             <fieldset id="edit-scope" hidden>
