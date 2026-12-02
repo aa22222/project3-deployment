@@ -18,7 +18,8 @@ const menuImageAliases = {
     'taro-milk-drink': 'taro-milk',
     'passion-fruit-black-tea': 'passion-fruit-tea',
     'grapefruit-black-tea': 'grapefruit-tea',
-    'lemon-jasmine-tea': 'lemon-green-tea'
+    'lemon-jasmine-tea': 'lemon-green-tea',
+    'mango-passion-fruit-tea': 'mango-passion-fruit-green-tea'
 };
 function getMenuImage(itemName) {
     const name = String(itemName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
