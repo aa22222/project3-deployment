@@ -67,12 +67,15 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.match(page, /class="drink-stock-status">Sold out<\/span>/);
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
+        if (mode === 'mobile') {
+            assert.doesNotMatch(page, /class="order-items-scroll"/);
+        } else {
+            assert.match(page, /class="order-items-scroll"[\s\S]*?id="cart"[\s\S]*?id="rewards-panel"[\s\S]*?<\/details>\s*<\/div>\s*<div class="checkout">[\s\S]*?id="submit"/);
+        }
         if (mode === 'cashier') {
             assert.doesNotMatch(page, /id="menu-search"|id="menu-results"|Find a menu item/);
             assert.doesNotMatch(page, /data-text-scale|data-display-contrast|id="page-language"/);
-            assert.match(page, /class="cashier-order-scroll"[\s\S]*?id="cart"[\s\S]*?id="rewards-panel"[\s\S]*?<\/details>\s*<\/div>\s*<div class="checkout">[\s\S]*?id="submit"/);
         } else {
-            assert.doesNotMatch(page, /class="cashier-order-scroll"/);
             assert.match(page, /id="menu-search" type="search"/);
             assert.match(page, /id="menu-results"/);
             const pageBeforeDialogs = page.split('<dialog')[0];

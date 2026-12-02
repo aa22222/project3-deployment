@@ -86,7 +86,7 @@ search?.addEventListener('input', () => {
 
 const editor = byId('drink-editor');
 const form = byId('drink-form');
-const cashierOrderScroll = document.querySelector('.cashier-order-scroll');
+const orderItemsScroll = document.querySelector('.order-items-scroll');
 const toppingOptions = byId('topping-options');
 const toppingInputs = [...toppingOptions.querySelectorAll('[name="topping"]')];
 const wholeQuantity = { value: 1, max: 1000 };
@@ -196,10 +196,10 @@ form.addEventListener('submit', event => {
     renderCart(result.unchanged ? `Options for ${draft.name} are unchanged.` :
         draft.lineId ? `Updated ${draft.name}.` : `Added ${draft.name}.`);
     closeEditor();
-    if (addingItem && cashierOrderScroll) {
+    if (addingItem && orderItemsScroll) {
         const newestItem = byId('cart').lastElementChild;
-        const visibleBottom = cashierOrderScroll.getBoundingClientRect().top + cashierOrderScroll.clientHeight;
-        cashierOrderScroll.scrollTop += newestItem.getBoundingClientRect().bottom - visibleBottom;
+        const visibleBottom = orderItemsScroll.getBoundingClientRect().top + orderItemsScroll.clientHeight;
+        orderItemsScroll.scrollTop += newestItem.getBoundingClientRect().bottom - visibleBottom;
     }
 });
 

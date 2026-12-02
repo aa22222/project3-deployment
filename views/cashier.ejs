@@ -94,14 +94,14 @@
         </section>
         <aside class="panel" aria-labelledby="order-heading">
             <h2 tabindex="-1" id="order-heading" class="cart-title">Order <% if (hasEditor) { %><span id="order-count">0 items</span><% } else { %><span class="cart-hint">— tap × to remove</span><% } %></h2>
-            <% if (!isCustomer) { %><div class="cashier-order-scroll"><% } %>
+            <% if (!isMobile) { %><div class="order-items-scroll"><% } %>
             <div id="cart" role="list" aria-label="Current order"></div>
             <p id="cart-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
             <button id="undo-remove" type="button" hidden>Undo removal</button>
             <p id="cart-error" role="alert"></p>
-            <% if (isCustomer) { %><div class="checkout"><% } %>
+            <% if (isMobile) { %><div class="checkout"><% } %>
                 <%- include('partials/rewards') %>
-            <% if (!isCustomer) { %>
+            <% if (!isMobile) { %>
             </div>
             <div class="checkout">
             <% } %>
