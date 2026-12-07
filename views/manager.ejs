@@ -8,8 +8,10 @@
     <script src="/accessibility.js"></script>
 </head>
 <body>
-    <a class="skip-link" href="#main-content">Skip to main content</a>
-    <%- include('partials/accessibility-controls') %>
+    <div role="banner">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <%- include('partials/accessibility-controls') %>
+    </div>
     <main class="manager-main" id="main-content" tabindex="-1">
         <nav class="manager-tabs" aria-label="Manager sections">
             <a class="manager-tab" href="/">Portal Hub</a>
@@ -22,7 +24,7 @@
         </nav>
         <section class="manager-overview" aria-label="Inventory overview">
             <div class="manager-overview-copy">
-                <h2>Inventory</h2>
+                <h1>Inventory</h1>
                 <p>Update stock quantities and see which items are at their reorder point.</p>
             </div>
             <p class="inventory-summary"><strong><%= inventory.length %></strong> items tracked <span aria-hidden="true">&middot;</span> <strong id="low-stock-count"><%= inventory.filter(item => Number(item.quantity_in_stock) <= Number(item.reorder_level || 0)).length %></strong> at reorder point</p>

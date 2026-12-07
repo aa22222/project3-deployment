@@ -197,7 +197,7 @@ form.addEventListener('submit', event => {
         draft.lineId ? `Updated ${draft.name}.` : `Added ${draft.name}.`);
     closeEditor();
     if (addingItem && orderItemsScroll) {
-        const newestItem = byId('cart').lastElementChild;
+        const newestItem = byId('cart-items').lastElementChild;
         const visibleBottom = orderItemsScroll.getBoundingClientRect().top + orderItemsScroll.clientHeight;
         orderItemsScroll.scrollTop += newestItem.getBoundingClientRect().bottom - visibleBottom;
     }
@@ -220,7 +220,8 @@ for (const card of cards) {
 
 function renderCart(announcement) {
     const itemCount = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
-    byId('cart').innerHTML = cart.lines.map((line, index) => {
+    const cartItems = byId('cart-items');
+    cartItems.innerHTML = cart.lines.map((line, index) => {
         const name = escapeHtml(line.name);
         const context = `${name}, line ${index + 1}`;
         return `
@@ -230,15 +231,17 @@ function renderCart(announcement) {
                     <div class="line-meta">${line.quantity} × ${money(unitCents(line))} · ${money(unitCents(line) * line.quantity)}</div>
                     <div class="line-custom">${escapeHtml(line.customizations.join(', '))}</div>
                     <div class="line-actions">
-                        <button class="qty-btn" type="button" data-action="decrease" data-line-id="${line.lineId}" aria-label="Decrease quantity of ${context}">−</button>
+                        <button class="qty-btn" type="button" data-action="decrease" data-line-id="${line.lineId}" aria-label="Decrease quantity of ${context}"><span aria-hidden="true">−</span></button>
                         <span>${line.quantity}</span>
-                        <button class="qty-btn" type="button" data-action="increase" data-line-id="${line.lineId}" aria-label="Increase quantity of ${context}">+</button>
+                        <button class="qty-btn" type="button" data-action="increase" data-line-id="${line.lineId}" aria-label="Increase quantity of ${context}"><span aria-hidden="true">+</span></button>
                         <button class="edit-drink" type="button" data-action="edit" data-line-id="${line.lineId}" aria-label="Edit ${context}">Edit</button>
                         <button class="edit-drink" type="button" data-action="remove" data-line-id="${line.lineId}" aria-label="Remove ${context}">Remove</button>
                     </div>
                 </div>
             </div>`;
-    }).join('') || '<p class="empty">Your order is empty. Choose a menu item to get started.</p>';
+    }).join('');
+    cartItems.hidden = cart.lines.length === 0;
+    byId('cart-empty').hidden = !cartItems.hidden;
     window.rewardsWidget.updateSubtotal(getTotalCents(cart));
     byId('order-count').textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
     const mobileCount = byId('mobile-cart-count');

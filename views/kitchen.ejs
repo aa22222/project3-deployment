@@ -8,11 +8,13 @@
     <script src="/accessibility.js"></script>
 </head>
 <body class="kitchen-page">
-    <a class="skip-link" href="#main-content">Skip to main content</a>
-    <%- include('partials/accessibility-controls') %>
+    <div role="banner">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <%- include('partials/accessibility-controls') %>
+    </div>
     <main class="kitchen-content" id="main-content" tabindex="-1">
         <div class="kitchen-heading">
-            <h2>Orders</h2>
+            <h1>Orders</h1>
         </div>
         <p class="kitchen-message" id="queue-message">Loading orders…</p>
         <p id="queue-status" role="status" aria-atomic="true"></p>
@@ -21,14 +23,15 @@
         <section class="order-grid" id="order-grid" aria-label="Kitchen orders">
             <% ['New', 'Preparing', 'Ready'].forEach(status => { %>
             <section class="kitchen-column" data-column="<%= status %>" aria-label="<%= status %> orders">
-                <h3 tabindex="-1"><%= status %> <span class="column-count">0</span></h3>
+                <h2 tabindex="-1"><%= status %> <span class="column-count">0</span></h2>
                 <div class="column-orders"></div>
             </section>
             <% }); %>
         </section>
         <section class="kitchen-done-section" aria-labelledby="recently-done-title">
-            <h3 id="recently-done-title">Recently Done <span class="column-count" id="recently-done-count">0</span></h3>
-            <div class="kitchen-done-orders" id="recently-done-orders" role="list" aria-label="Orders marked done in the last hour"></div>
+            <h2 id="recently-done-title">Recently Done <span class="column-count" id="recently-done-count">0</span></h2>
+            <p class="column-empty" id="recently-done-empty">No orders completed in the last hour.</p>
+            <div class="kitchen-done-orders" id="recently-done-orders" role="list" aria-label="Orders marked done in the last hour" hidden></div>
         </section>
     </main>
     <dialog id="kitchen-done" aria-labelledby="done-title">
@@ -67,7 +70,7 @@
         function restoreTicketFocus({ id, status, column }) {
             const ticket = orderGrid.querySelector(`article[data-id="${id}"]`);
             const target = (ticket && (ticket.querySelector(`[data-status="${status}"]`) || ticket.querySelector('button')))
-                || orderGrid.querySelector(`[data-column="${column}"] h3`);
+                || orderGrid.querySelector(`[data-column="${column}"] h2`);
             target?.focus();
         }
 
@@ -109,7 +112,8 @@
                 }).join('') || '<p class="column-empty">No orders</p>';
             });
             document.getElementById('recently-done-count').textContent = recentlyDoneOrders.length;
-            document.getElementById('recently-done-orders').innerHTML = recentlyDoneOrders.map(order => {
+            const doneList = document.getElementById('recently-done-orders');
+            doneList.innerHTML = recentlyDoneOrders.map(order => {
                 const items = order.items.map(item => `
                     <li class="kitchen-order-item">
                         <span class="item-quantity">${Number(item.quantity)}x</span>
@@ -120,7 +124,9 @@
                     <ul class="kitchen-order-items">${items}</ul>
                     <div class="kitchen-order-total"><span>${order.items.reduce((sum, item) => sum + Number(item.quantity), 0)} drinks</span><strong>${money(order.total)}</strong></div>
                 </article>`;
-            }).join('') || '<p class="column-empty">No orders completed in the last hour.</p>';
+            }).join('');
+            doneList.hidden = recentlyDoneOrders.length === 0;
+            document.getElementById('recently-done-empty').hidden = !doneList.hidden;
             if (focus) restoreTicketFocus(focus);
         }
 

@@ -25,8 +25,9 @@ test('all order routes expose the shared editor and safely serialize menu data',
     const html = await response.text();
     assert.match(html, /<a class="skip-link" href="#menu-heading">Skip to menu<\/a>/);
     assert.match(html, /<h2 tabindex="-1" id="menu-heading">Menu<\/h2>/);
-    assert.match(html, /aria-label="Add Jasmine Tea for \$4\.50"/);
-    assert.match(html, /<div id="cart" role="list" aria-label="Current order"><\/div>/);
+    assert.match(html, /<span class="drink-name">Jasmine Tea<\/span>\s*<span class="price">\$4\.50<\/span>/);
+    assert.match(html, /id="cart-empty" class="empty"[^>]*>Your order is empty/);
+    assert.match(html, /<div id="cart-items" role="list" aria-label="Current order" hidden><\/div>/);
     assert.match(html, /id="cart-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"/);
     assert.match(html, /<label class="payment-label" for="payment-method">Payment method<\/label>/);
     assert.match(html, /id="notice" role="status" aria-live="polite" aria-atomic="true"/);
@@ -67,8 +68,10 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
         assert.deepEqual(data.menuItems[3].customizationOptions, [...toppings, ...levels.sweetness]);
         assert.deepEqual(data.menuItems[4].customizationOptions, options);
-        assert.match(page, /disabled aria-label="Chocolate Cookie Slush, sold out"/);
+        assert.match(page, /<button class="drink"[^>]*data-name="Chocolate Cookie Slush"[^>]* disabled>/);
         assert.match(page, /class="drink-stock-status">Sold out<\/span>/);
+        assert.doesNotMatch(page, /<button class="drink"[^>]*aria-label=/);
+        assert.match(page, /<span class="drink-add-icon" aria-hidden="true">\+<\/span>/);
         assert.match(page, /<script type="module" src="\/order-page.mjs"><\/script>/);
         assert.match(page, /<dialog id="drink-editor"/);
         if (mode === 'mobile') {
@@ -100,9 +103,9 @@ test('all order routes expose the shared editor and safely serialize menu data',
         }
         assert.match(page, /id="category-8">Shop favorites/);
         if (mode === 'kiosk') {
-            assert.match(page, /aria-label="Add Jasmine Tea for \$4\.50, seasonal item"/);
+            assert.match(page, /<span class="drink-name">Jasmine Tea<\/span>\s*<span class="kiosk-seasonal-status">Seasonal<\/span>\s*<span class="price">\$4\.50<\/span>/);
             assert.match(page, /class="kiosk-seasonal-status">Seasonal<\/span>/);
-            assert.match(page, /aria-label="Add Mochi for \$3\.00"/);
+            assert.match(page, /<span class="drink-name">Mochi<\/span>\s*<span class="price">\$3\.00<\/span>/);
             assert.equal((page.match(/class="kiosk-seasonal-status"/g) || []).length, 1);
             assert.doesNotMatch(page, /Not seasonal|not a seasonal item/);
             assert.match(page, /<summary>Ingredients<\/summary>/);

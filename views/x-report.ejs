@@ -19,7 +19,7 @@
         </nav>
         <section class="manager-overview">
             <div class="manager-overview-copy">
-                <h2>X-report</h2>
+                <h1>X-report</h1>
                 <p>A sales snapshot. Viewing this report does not reset totals.</p>
             </div>
             <button class="report-print" type="button" id="print-report">Print report</button>
@@ -43,7 +43,7 @@
             </section>
             <% if (!Number(report.orders)) { %><p class="report-notice" role="status">No sales recorded for this date as of generation time.</p><% } %>
             <section class="panel report-chart report-hourly" aria-labelledby="hourly-title">
-                <h3 id="hourly-title">Hourly sales</h3>
+                <h2 id="hourly-title">Hourly sales</h2>
                 <p>Sales after discounts by hour. Hover or focus a bar for its total.</p>
                 <% const maxHour = Math.max(1, ...report.hourly.map(h => Number(h.sales))); %>
                 <p>Hourly scale: <%= money(0) %> to <%= money(maxHour) %>.</p>
@@ -66,7 +66,7 @@
             <div class="report-chart-grid">
                 <% [ { id: 'payments', title: 'Sales by payment method', rows: report.payments, field: 'sales', format: money }, { id: 'products', title: 'Top 10 items by quantity', rows: report.products, field: 'quantity', format: value => Number(value).toLocaleString('en-US') + ' sold' } ].forEach(chart => { const max = Math.max(1, ...chart.rows.map(row => Number(row[chart.field]))); %>
                     <section class="panel report-chart" aria-labelledby="<%= chart.id %>-title">
-                        <h3 id="<%= chart.id %>-title"><%= chart.title %></h3>
+                        <h2 id="<%= chart.id %>-title"><%= chart.title %></h2>
                         <% if (!chart.rows.length) { %><p>No sales to display.</p><% } %>
                         <ul class="report-bars">
                             <% chart.rows.forEach(row => { %>

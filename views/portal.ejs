@@ -8,11 +8,15 @@
     <script src="/accessibility.js"></script>
 </head>
 <body class="portal-page">
-    <a class="skip-link" href="#main-content">Skip to main content</a>
-    <%- include('partials/accessibility-controls') %>
+    <div role="banner">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
+        <%- include('partials/accessibility-controls') %>
+    </div>
     <main class="portal-main" id="main-content" tabindex="-1">
+        <h1 class="sr-only">Boba 41ife POS</h1>
         <div class="portal-brand">
             <img src="/images/boba-41-life-logo.png" alt="Boba 41ife" width="304" height="304">
+            <p class="portal-team">Squad 41</p>
         </div>
         <nav class="portal-grid" aria-label="Shop areas">
             <a class="portal-card" href="/cashier">

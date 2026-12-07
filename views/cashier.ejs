@@ -65,7 +65,7 @@
                     <div class="kiosk-menu-category-items">
                     <% category.items.forEach(item => { %>
                     <% if (isKiosk) { %><div class="kiosk-menu-item"><% } %>
-                    <button class="drink" type="button" data-id="<%= item.menu_item_id %>" data-name="<%= item.item_name %>" data-price="<%= item.current_price %>" data-customizations="<%= item.customizations.join('|') %>"<% if (item.available === false) { %> disabled aria-label="<%= item.item_name %>, sold out"<% } else { %> aria-label="Add <%= item.item_name %> for $<%= Number(item.current_price).toFixed(2) %><%= isKiosk && item.is_seasonal ? ', seasonal item' : '' %>"<% } %>>
+                    <button class="drink" type="button" data-id="<%= item.menu_item_id %>" data-name="<%= item.item_name %>" data-price="<%= item.current_price %>" data-customizations="<%= item.customizations.join('|') %>"<% if (item.available === false) { %> disabled<% } %>>
                     <% if (isCustomer && item.imageUrl) { %>
                     <span class="kiosk-drink-art"><img class="menu-image" src="<%= item.imageUrl %>" alt="" loading="lazy" decoding="async"></span>
                     <% } else if (isCustomer) { %>
@@ -75,6 +75,7 @@
                     <% if (item.available === false) { %><span class="drink-stock-status">Sold out</span><% } %>
                     <% if (isKiosk && item.is_seasonal) { %><span class="kiosk-seasonal-status">Seasonal</span><% } %>
                     <span class="price">$<%= Number(item.current_price).toFixed(2) %></span>
+                    <% if (item.available !== false) { %><span class="drink-add-icon" aria-hidden="true">+</span><% } %>
                     </button>
                     <% if (isKiosk) { %>
                     <details class="kiosk-ingredients">
@@ -100,7 +101,10 @@
         <aside class="panel" aria-labelledby="order-heading">
             <h2 tabindex="-1" id="order-heading" class="cart-title">Order <% if (hasEditor) { %><span id="order-count">0 items</span><% } else { %><span class="cart-hint">— tap × to remove</span><% } %></h2>
             <% if (!isMobile) { %><div class="order-items-scroll"><% } %>
-            <div id="cart" role="list" aria-label="Current order"></div>
+            <div id="cart">
+                <p id="cart-empty" class="empty">Your order is empty. Choose a menu item to get started.</p>
+                <div id="cart-items" role="list" aria-label="Current order" hidden></div>
+            </div>
             <p id="cart-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
             <button id="undo-remove" type="button" hidden>Undo removal</button>
             <p id="cart-error" role="alert"></p>
@@ -208,17 +212,17 @@
             <div id="whole-quantity">
                 <span class="quantity-label" id="whole-quantity-label">Quantity</span>
                 <div class="quantity-stepper" role="group" aria-labelledby="whole-quantity-label">
-                    <button id="drink-quantity-decrease" type="button" aria-label="Decrease quantity">−</button>
+                    <button id="drink-quantity-decrease" type="button" aria-label="Decrease quantity"><span aria-hidden="true">−</span></button>
                     <output id="drink-quantity" aria-live="polite">1</output>
-                    <button id="drink-quantity-increase" type="button" aria-label="Increase quantity">+</button>
+                    <button id="drink-quantity-increase" type="button" aria-label="Increase quantity"><span aria-hidden="true">+</span></button>
                 </div>
             </div>
             <div id="subset-quantity" hidden>
                 <span class="quantity-label" id="subset-quantity-label">Number of drinks to change</span>
                 <div class="quantity-stepper" role="group" aria-labelledby="subset-quantity-label">
-                    <button id="subset-count-decrease" type="button" aria-label="Decrease number of drinks to change">−</button>
+                    <button id="subset-count-decrease" type="button" aria-label="Decrease number of drinks to change"><span aria-hidden="true">−</span></button>
                     <output id="subset-count" aria-live="polite">1</output>
-                    <button id="subset-count-increase" type="button" aria-label="Increase number of drinks to change">+</button>
+                    <button id="subset-count-increase" type="button" aria-label="Increase number of drinks to change"><span aria-hidden="true">+</span></button>
                 </div>
             </div>
             <p id="quantity-hint"></p>

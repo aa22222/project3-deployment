@@ -41,7 +41,7 @@ function initializeMenuRow(row) {
     recipeButton.addEventListener('click', () => editRecipe(row));
     const updateDeleteLabel = () => {
         remove.setAttribute('aria-label', `Delete ${row.elements.name.defaultValue}`);
-        recipeButton.setAttribute('aria-label', `View or edit recipe for ${row.elements.name.defaultValue}`);
+        recipeButton.setAttribute('aria-label', `Recipe for ${row.elements.name.defaultValue}`);
     };
     updateDeleteLabel();
     row.addEventListener('input', () => { feedback.textContent = 'Unsaved changes'; });

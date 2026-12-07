@@ -869,8 +869,15 @@ aside {
 
 .portal-brand {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 20px;
+}
+
+.portal-team {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .portal-brand img {
@@ -989,8 +996,10 @@ aside {
   justify-content: space-between;
   margin-bottom: 18px;
 }
-.kitchen-heading h2 {
+.kitchen-heading h1 {
   margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
 }
 .kitchen-message {
   padding: 36px 18px;
@@ -1015,10 +1024,12 @@ aside {
   background: #e7dfd5;
   border-top: 4px solid var(--green);
 }
-.kitchen-column h3 {
+.kitchen-column h2 {
   display: flex;
   justify-content: space-between;
   margin: 0 0 16px;
+  font-family: inherit;
+  font-size: 1.17em;
 }
 .column-count,
 .column-empty {
@@ -1036,10 +1047,15 @@ aside {
   background: #e7dfd5;
   border-top: 4px solid var(--green-dark);
 }
-.kitchen-done-section h3 {
+.kitchen-done-section h2 {
   display: flex;
   justify-content: space-between;
   margin: 0 0 12px;
+  font-family: inherit;
+  font-size: 1.17em;
+}
+.kitchen-done-orders[hidden] {
+  display: none;
 }
 .kitchen-done-orders {
   display: grid;
@@ -1285,8 +1301,7 @@ aside {
 .drink[hidden] {
   display: none;
 }
-.drink::after {
-  content: "+";
+.drink-add-icon {
   position: absolute;
   right: 15px;
   bottom: 15px;
@@ -1379,7 +1394,7 @@ aside {
   padding: 24px;
   margin-bottom: 20px;
 }
-.report-chart h3 {
+.report-chart h2 {
   margin: 0 0 8px;
   font-size: 1.15rem;
 }
@@ -1807,8 +1822,14 @@ aside {
   justify-content: space-between;
   gap: 12px;
 }
+.manager-panel-heading h1,
 .manager-panel-heading h2 {
   margin-bottom: 10px;
+}
+.manager-panel-heading h1,
+.manager-overview-copy h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
 }
 .payroll-count {
   color: var(--muted);
@@ -1825,7 +1846,7 @@ aside {
   gap: 12px 24px;
   margin-bottom: 20px;
 }
-.manager-overview-copy h2 {
+.manager-overview-copy h1 {
   margin-bottom: 6px;
 }
 .manager-overview-copy p {
@@ -2481,7 +2502,7 @@ aside {
   color: var(--green-dark);
   font-size: 1.08rem;
 }
-.kiosk-page .drink::after {
+.kiosk-page .drink-add-icon {
   right: 16px;
   bottom: 12px;
   display: grid;
@@ -2676,7 +2697,7 @@ aside {
   .kiosk-page .price {
     font-size: 0.95rem;
   }
-  .kiosk-page .drink::after {
+  .kiosk-page .drink-add-icon {
     right: 10px;
     bottom: 9px;
     width: 32px;
