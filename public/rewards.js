@@ -2,7 +2,7 @@
 window.rewardsWidget = (() => {
     const element = id => document.getElementById(id);
     const contactForm = element('rewards-contact-form'), codeForm = element('rewards-code-form');
-    const redeem = element('rewards-redeem'), texts = element('rewards-texts');
+    const redeem = element('rewards-redeem');
     const personal = element('rewards-panel').dataset.personalDevice === 'true';
     let token = null, account = null, challengeId = null, subtotalCents = 0, locked = false, revision = 0;
     const message = text => element('rewards-message').textContent = text;
@@ -18,7 +18,7 @@ window.rewardsWidget = (() => {
         const button = form.querySelector('button');
         button.disabled = true;
         message('Please wait…');
-        try { await task(); } catch (error) { message(error.name === 'TimeoutError' ? 'The request timed out. Try again or use another contact.' : error.message); }
+        try { await task(); } catch (error) { message(error.name === 'TimeoutError' ? 'The request timed out. Please try again.' : error.message); }
         finally { button.disabled = false; locked = false; }
     }
     function update() {
@@ -27,7 +27,7 @@ window.rewardsWidget = (() => {
         if (!eligible) redeem.checked = false;
         if (account) {
             element('rewards-balance').textContent = `${account.points} points`;
-            element('rewards-contacts').textContent = [account.phone, account.email].filter(Boolean).join(' · ');
+            element('rewards-contacts').textContent = account.email;
             element('rewards-progress').textContent = account.points < 50
                 ? `${50 - account.points} more points unlocks $5 off.`
                 : subtotalCents < 500 ? 'Add at least $5 of items to use your reward.' : 'Your $5 reward is available.';
@@ -38,7 +38,6 @@ window.rewardsWidget = (() => {
         token = result.token; account = result.account;
         codeForm.hidden = contactForm.hidden = true; element('rewards-account').hidden = false;
         contactForm.reset(); codeForm.reset();
-        texts.checked = account.smsOptIn; texts.disabled = !account.phone;
         message(personal ? 'Rewards signed in. Use Sign out when finished on a shared device.' : 'Rewards attached to this order. Sign-in clears after checkout.');
         update();
     }
@@ -62,11 +61,11 @@ window.rewardsWidget = (() => {
         event.preventDefault();
         submit(contactForm, async () => {
             const current = revision;
-            const result = await request('code', { contact: element('rewards-contact').value, token, smsOptIn: element('rewards-opt-in').checked });
+            const result = await request('code', { contact: element('rewards-contact').value });
             if (current !== revision) return;
             challengeId = result.challengeId;
             contactForm.hidden = true; codeForm.hidden = false; codeForm.reset();
-            message('Code sent. Check your texts or email; it expires in 5 minutes.');
+            message('Code sent. Check your email; it expires in 5 minutes.');
             element('rewards-code').focus();
         });
     });
@@ -85,10 +84,6 @@ window.rewardsWidget = (() => {
         codeForm.hidden = true; contactForm.hidden = false;
         element('rewards-contact').focus(); message('');
     });
-    element('rewards-link').addEventListener('click', () => {
-        contactForm.hidden = false; element('rewards-contact').focus();
-        message('Verify a second contact to use the same points with phone or email.');
-    });
     element('rewards-sign-out').addEventListener('click', async () => {
         if (locked) return;
         revision++;
@@ -99,15 +94,6 @@ window.rewardsWidget = (() => {
         reset({ forget: false });
     });
     redeem.addEventListener('change', update);
-    texts.addEventListener('change', async () => {
-        texts.disabled = true;
-        try {
-            const result = await request('preferences', { token, smsOptIn: texts.checked });
-            account.smsOptIn = result.smsOptIn;
-            message(result.smsOptIn ? 'Reward texts enabled.' : 'Reward texts turned off.');
-        } catch (error) { texts.checked = account.smsOptIn; message(error.message); }
-        finally { texts.disabled = false; }
-    });
     function resume() {
         if (!personal) return;
         return submit(contactForm, async () => {

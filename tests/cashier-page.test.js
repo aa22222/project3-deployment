@@ -9,7 +9,8 @@ test('all order routes expose the shared editor and safely serialize menu data',
             { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00', is_seasonal: false },
             { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' },
             { menu_item_id: 4, item_name: 'Chocolate Cookie Slush', current_price: '7.25', available: false },
-            { menu_item_id: 5, item_name: 'Wintermelon Tea', current_price: '5.25', extra_toppings: ['Milk Foam', 'Salted Cheese Foam'] }]
+            { menu_item_id: 5, item_name: 'Wintermelon Tea', current_price: '5.25', extra_toppings: ['Milk Foam', 'Salted Cheese Foam'] },
+            { menu_item_id: 6, item_name: 'Bubble Waffle', current_price: '6.50', extra_toppings: ['Boba'] }]
             .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
     }));
     const server = app.listen(0, '127.0.0.1');
@@ -45,6 +46,8 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.doesNotMatch(html, /id="weather-data"/);
     for (const mode of ['cashier', 'kiosk', 'mobile']) {
         const page = mode === 'cashier' ? html : await (await fetch(`${base}/${mode}`)).text();
+        assert.match(page, /id="rewards-contact" type="email"/);
+        assert.doesNotMatch(page, /rewards-opt-in|rewards-texts|rewards-link|Change phone|Phone number or email/);
         const bootstrap = page.match(/<script type="application\/json" id="order-bootstrap">([^<]+)<\/script>/);
         assert.ok(bootstrap);
         const data = JSON.parse(bootstrap[1]);
@@ -68,6 +71,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
         assert.deepEqual(data.menuItems[3].customizationOptions, [...toppings, ...levels.sweetness]);
         assert.deepEqual(data.menuItems[4].customizationOptions, options);
+        assert.deepEqual(data.menuItems[5].customizationOptions, []);
         assert.match(page, /<button class="drink"[^>]*data-name="Chocolate Cookie Slush"[^>]* disabled>/);
         assert.match(page, /class="drink-stock-status">Sold out<\/span>/);
         assert.doesNotMatch(page, /<button class="drink"[^>]*aria-label=/);

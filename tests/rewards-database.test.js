@@ -32,7 +32,7 @@ test('PostgreSQL rewards and order ledger roll back together; notification failu
             if (response.headers.get('set-cookie')) deviceCookie = response.headers.get('set-cookie').split(';')[0];
             return response.json();
         }
-        const challenge = await post('/code', { contact: '+12025550199', smsOptIn: true });
+        const challenge = await post('/code', { contact: 'member@example.com' });
         assert.deepEqual(Object.keys(challenge), ['challengeId']);
         const { token } = await post('/verify', { challengeId: challenge.challengeId, code, mode: 'mobile', remember: true });
         const device = (await client.query('SELECT token_hash FROM rewards_device')).rows[0];
@@ -63,7 +63,7 @@ test('PostgreSQL rewards and order ledger roll back together; notification failu
         assert.equal(ledger.points_redeemed, 50);
         await assert.rejects(rewards.prepareOrder(token, true, 998, client), error => error.status === 400);
         failDelivery = true;
-        assert.equal((await rewards.orderResult(redeemed, 2)).notification, 'failed');
+        assert.equal((await rewards.orderResult(redeemed, 2)).notifications.email, 'failed');
         assert.equal(Number((await client.query('SELECT points FROM rewards_customer')).rows[0].points), 8);
         await post('/mobile/forget', { token });
         assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM rewards_device')).rows[0].count, 0);

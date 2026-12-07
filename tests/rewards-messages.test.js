@@ -2,8 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { sendMessage } = require('../lib/rewards');
 
-test('Twilio and Resend requests keep credentials server-side and fail clearly when unavailable', async t => {
-    const keys = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER', 'RESEND_API_KEY', 'REWARDS_EMAIL_FROM'];
+test('Resend requests keep credentials server-side and fail clearly when unavailable', async t => {
+    const keys = ['RESEND_API_KEY', 'REWARDS_EMAIL_FROM'];
     const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     t.after(() => {
         for (const key of keys) {
@@ -17,55 +17,50 @@ test('Twilio and Resend requests keep credentials server-side and fail clearly w
         requests.push({ url, options });
         return new Response('', { status: 201 });
     });
-    await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), error => error.status === 503);
+    await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), error => error.status === 400);
     await assert.rejects(sendMessage({ type: 'email', value: 'member@example.com' }, 'Test'), error => error.status === 503);
     assert.equal(requests.length, 0);
-    Object.assign(process.env, { TWILIO_ACCOUNT_SID: 'AC_test', TWILIO_AUTH_TOKEN: 'test-token', TWILIO_FROM_NUMBER: '+12025550100', RESEND_API_KEY: 'test-key', REWARDS_EMAIL_FROM: 'Rewards <rewards@example.com>' });
-    await sendMessage({ type: 'phone', value: '+12025550101' }, 'Your code: 123456');
-    assert.equal(requests[0].url, 'https://api.twilio.com/2010-04-01/Accounts/AC_test/Messages.json');
-    assert.equal(requests[0].options.body.get('To'), '+12025550101');
-    assert.equal(requests[0].options.body.get('From'), '+12025550100');
-    assert.equal(requests[0].options.headers.Authorization, `Basic ${Buffer.from('AC_test:test-token').toString('base64')}`);
+    Object.assign(process.env, { RESEND_API_KEY: 'test-key', REWARDS_EMAIL_FROM: 'Rewards <rewards@example.com>' });
     await sendMessage({ type: 'email', value: 'member@example.com' }, 'Your code: 123456');
-    assert.equal(requests[1].url, 'https://api.resend.com/emails');
-    assert.deepEqual(JSON.parse(requests[1].options.body).to, ['member@example.com']);
-    assert.equal(requests[1].options.headers.Authorization, 'Bearer test-key');
+    assert.equal(requests[0].url, 'https://api.resend.com/emails');
+    assert.deepEqual(JSON.parse(requests[0].options.body).to, ['member@example.com']);
+    assert.equal(requests[0].options.headers.Authorization, 'Bearer test-key');
     fetchMock.mock.mockImplementation(async () => new Response('', { status: 400 }));
-    await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), error => error.status === 503);
+    await assert.rejects(sendMessage({ type: 'email', value: 'member@example.com' }, 'Test'), error => error.status === 503);
 });
 
-test('SMS failures distinguish trial, sender, recipient, and authentication errors without exposing provider details', async t => {
-    const keys = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'];
+test('Resend errors identify sender restrictions, credentials, limits, and outages without leaking private details', async t => {
+    const keys = ['RESEND_API_KEY', 'REWARDS_EMAIL_FROM'];
     const saved = keys.map(key => process.env[key]);
-    t.after(() => keys.forEach((key, index) => {
-        if (saved[index] === undefined) delete process.env[key];
-        else process.env[key] = saved[index];
-    }));
-    Object.assign(process.env, { TWILIO_ACCOUNT_SID: 'AC_private', TWILIO_AUTH_TOKEN: 'private-token', TWILIO_FROM_NUMBER: '+12025550100' });
+    t.after(() => keys.forEach((key, index) => saved[index] === undefined ? delete process.env[key] : process.env[key] = saved[index]));
+    Object.assign(process.env, { RESEND_API_KEY: 're_private-key', REWARDS_EMAIL_FROM: 'Rewards <onboarding@resend.dev>' });
     const logs = [];
     t.mock.method(console, 'error', (...args) => logs.push(args));
-    let responseBody;
-    t.mock.method(globalThis, 'fetch', async () => new Response(responseBody, { status: 400 }));
-    for (const [code, expected] of [
-        [572006, /trial.*custom messages/i],
-        [21606, /sender.*configured/i],
-        [21608, /verified.*Twilio/i],
-        [20003, /authentication/i],
-        [21610, /unsubscribed/i],
-        [999999, /unavailable/i]
+    let status = 403, name = 'validation_error', detail = '';
+    const provider = t.mock.method(globalThis, 'fetch', async () => Response.json({ name, message: `${detail} private@example.com re_private-key code 123456` }, { status }));
+    for (const item of [
+        [422, 'validation_error', 'Invalid `from` field.', 'invalid_sender', /sender address is misconfigured/],
+        [403, 'validation_error', 'You can only send testing emails to your own email address', 'testing_sender', /test email address/],
+        [403, 'validation_error', 'The example.com domain is not verified', 'unverified_sender', /sender is not verified/],
+        [401, 'validation_error', 'API key is invalid', 'authentication', /authentication/],
+        [400, 'validation_error', 'API key is invalid', 'authentication', /authentication/],
+        [403, 'restricted_api_key', 'API key is not active', 'authentication', /authentication/],
+        [403, 'invalid_permission', 'Missing required scopes', 'permissions', /not enabled/],
+        [429, 'daily_quota_exceeded', 'Daily quota reached', 'limit', /limit reached/],
+        [500, 'internal_server_error', 'Internal server error', 'unavailable', /unavailable/]
     ]) {
-        responseBody = JSON.stringify({ code, message: 'private-token +12025550101 code 123456', more_info: 'private-provider-url' });
-        await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Your code: 123456'), error => {
+        [status, name, detail] = item;
+        await assert.rejects(sendMessage({ type: 'email', value: 'member@example.com' }, 'Your code: 123456'), error => {
             assert.equal(error.status, 503);
-            assert.match(error.message, expected);
-            assert.match(error.message, /email/i);
-            assert.doesNotMatch(error.message, /private|123456|1202555/);
+            assert.match(error.message, item[4]);
+            assert.doesNotMatch(error.message, /private@example|re_private|123456/);
             return true;
         });
-        assert.deepEqual(logs.at(-1), ['Twilio SMS rejected:', 400, code]);
+        assert.deepEqual(logs.at(-1), ['Resend email rejected:', status, item[3]]);
     }
-    responseBody = '<html>private-token</html>';
-    await assert.rejects(sendMessage({ type: 'phone', value: '+12025550101' }, 'Test'), /unavailable/i);
-    assert.deepEqual(logs.at(-1), ['Twilio SMS rejected:', 400, 'unknown']);
-    assert.doesNotMatch(JSON.stringify(logs), /private|123456|1202555/);
+    provider.mock.mockImplementation(async () => new Response('<html>re_private-key</html>', { status: 502 }));
+    await assert.rejects(sendMessage({ type: 'email', value: 'member@example.com' }, 'Test'), /unavailable/);
+    provider.mock.mockImplementation(async () => { throw new DOMException('private details', 'TimeoutError'); });
+    await assert.rejects(sendMessage({ type: 'email', value: 'member@example.com' }, 'Test'), error => error.status === 503 && /could not be reached/.test(error.message));
+    assert.doesNotMatch(JSON.stringify(logs), /private@example|re_private|123456/);
 });

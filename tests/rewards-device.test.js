@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { createRewards } = require('../lib/rewards');
 
 test('remembered devices require verification, survive app restart, expire, and are revoked on sign-out', async t => {
-    const customer = { customer_id: 1, email: 'member@example.com', phone: null, points: 12, sms_opt_in: false };
+    const customer = { customer_id: 1, email: 'member@example.com', points: 12 };
     const devices = new Set();
     let code, expired = false;
     const pool = { async query(sql, values) {
@@ -66,21 +66,20 @@ test('remembered devices require verification, survive app restart, expire, and 
     assert.equal(shared.body.remembered, false);
 });
 
-test('order activity emails include earned/redeemed/balance points; one provider failure preserves other delivery', async t => {
+test('order activity email includes points; delivery failure preserves the balance', async t => {
     const sent = [];
+    let fail = false;
     t.mock.method(console, 'error', () => {});
     const rewards = createRewards({ pool: {}, deliver: async (contact, text) => {
         sent.push({ contact, text });
-        if (contact.type === 'phone') throw new Error('Trial SMS restriction');
+        if (fail) throw new Error('Email unavailable');
     } });
-    const reward = { customer: { phone: '+12025550101', email: 'member@example.com', sms_opt_in: true }, points: 9, pointsEarned: 4, pointsRedeemed: 50 };
-    const result = await rewards.orderResult(reward, 123);
-    assert.deepEqual(result.notifications, { sms: 'failed', email: 'queued' });
-    const email = sent.find(message => message.contact.type === 'email');
-    for (const value of ['order #123', 'Earned 4', 'Redeemed 50', 'Balance: 9']) assert.ok(email.text.includes(value));
-    assert.equal(reward.points, 9);
-    sent.length = 0;
-    reward.customer.sms_opt_in = false;
-    assert.deepEqual((await rewards.orderResult(reward, 124)).notifications, { sms: 'off', email: 'queued' });
+    const reward = { customer: { email: 'member@example.com' }, points: 9, pointsEarned: 4, pointsRedeemed: 50 };
+    assert.deepEqual((await rewards.orderResult(reward, 123)).notifications, { email: 'queued' });
     assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].contact, { type: 'email', value: reward.customer.email });
+    for (const value of ['order #123', 'Earned 4', 'Redeemed 50', 'Balance: 9']) assert.ok(sent[0].text.includes(value));
+    fail = true;
+    assert.deepEqual((await rewards.orderResult(reward, 124)).notifications, { email: 'failed' });
+    assert.equal(reward.points, 9);
 });

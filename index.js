@@ -38,6 +38,7 @@ const levelOptions = Object.values(drinkLevels);
 const drinkLevelsFlat = levelOptions.flat();
 function getAvailableCustomizations(itemName, extraToppings = []) {
     const name = String(itemName).toLowerCase();
+    if (/\bwaffles?\b/.test(name)) return [];
     const isFood = /\b(mochi|soup|pastry|sandwich|salad|snack|waffle)\b|\b(pie|cake|cookie)(?:$| with )/.test(name);
     const isDrink = /\b(tea|smoothie|slush|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milk|milkshake|drink|punch|refresher|oolong)\b/.test(name);
     const isCustomizableDrink = isDrink && !isFood;

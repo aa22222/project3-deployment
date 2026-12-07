@@ -383,7 +383,7 @@ async function submitOrder() {
         paymentMethod.removeAttribute('aria-describedby');
         renderCart();
         const delivery = result.rewards?.notifications;
-        const rewardsNotice = result.rewards ? ` Earned ${result.rewards.pointsEarned} points. Balance: ${result.rewards.points}.${result.rewards.notification === 'queued' ? ' Reward text queued.' : result.rewards.notification === 'failed' ? ' Points saved; reward text could not be sent.' : ''}${delivery?.email === 'queued' ? ' Rewards email queued.' : delivery?.email === 'failed' ? ' Points saved; rewards email could not be sent.' : ''}` : '';
+        const rewardsNotice = result.rewards ? ` Earned ${result.rewards.pointsEarned} points. Balance: ${result.rewards.points}.${delivery?.email === 'queued' ? ' Rewards email queued.' : delivery?.email === 'failed' ? ' Points saved; rewards email could not be sent.' : ''}` : '';
         showNotice(`Order #${result.orderId} submitted. Total: $${result.total}. Payment: ${result.paymentMethod}.${rewardsNotice}`);
     } catch (error) {
         showNotice(checkoutAttempt ? 'The order status is uncertain. Tap Retry order to check the same order before making changes.' : error.message);

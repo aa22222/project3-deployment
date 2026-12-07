@@ -319,19 +319,15 @@ confirm Spanish labels remain available. Check the built-in languages (including
 and Korean) with the translation endpoint blocked and switch back to English. Mark the API integration complete only after
 this walkthrough succeeds on the deployed application.
 
-## Phone and email rewards
+## Email rewards
 
 Both `/cashier` and `/kiosk` have **Boba Rewards** at checkout. A customer can
-join or sign in with a phone number or email and a six-digit verification code.
-Use **Link phone/email** after signing in to verify a second contact on the same
-account. Separate accounts are not automatically merged.
+join or sign in with an email and a six-digit verification code.
 
 - Earn one point per whole dollar actually paid, rounded down for each order.
 - Redeem 50 existing points for $5 off an order of at least $5, once per order.
 - Points are earned on the amount after the discount. New points cannot fund
   the same order's redemption.
-- Reward texts are optional and require a verified phone and explicit opt-in.
-  Customers can turn them off in the rewards panel or reply STOP to texts.
 - Receipts include the discount, earned/redeemed points, and remaining balance.
 - Checkout clears the member from cashier and kiosk screens. Mobile ordering
   keeps the verified member during the current 30-minute session. On a personal
@@ -352,54 +348,9 @@ account. Separate accounts are not automatically merged.
 Use the names in `.env.example`; put real values in the git-ignored `.env`
 locally and in Render's **Environment** settings when deployed.
 
-For phone sign-in, open Twilio Console > Home > Identity > Send a verification
-(Try out Verify). Copy the `VA...` Service SID shown in the API request into:
-
-```dotenv
-TWILIO_ACCOUNT_SID=your_account_sid
-TWILIO_AUTH_TOKEN=your_auth_token
-TWILIO_VERIFY_SERVICE_SID=VA_your_verify_service_sid
-```
-
-With a Verify Service SID set, the app uses Twilio Verify to send and check
-phone codes. No `TWILIO_FROM_NUMBER` is needed for this flow. Email keeps its
-existing Resend code flow. Trial testing is limited to verified recipients and
-the account's free SMS/Verify units and expiration. Keep the account on Trial;
-do not upgrade or add billing to test this feature. The app still enforces
-its five-minute challenge lifetime, five attempts, and resend limits. Successful
-sends have a ten-second resend cooldown; failed sends can be retried immediately.
-Concurrent sends to the same contact are blocked, and the overall limit remains
-20 send attempts per IP per 15 minutes. Replayed
-or unapproved codes cannot create a rewards session.
-
-For custom post-order rewards texts (or legacy SMS codes when no Verify SID
-is set), an SMS-capable Twilio sender is required:
-
-```dotenv
-TWILIO_FROM_NUMBER=your_twilio_number_in_plus_country_code_format
-```
-
-Complete the sender setup/registration required by Twilio for your account and
-destination. Trial accounts can restrict recipients. Keep Twilio's built-in
-STOP/HELP handling enabled. Provider acceptance is reported as **queued**, not
-guaranteed delivery. See [Twilio messaging setup](https://www.twilio.com/docs/messaging/api/message-resource).
-
-The current Twilio SMS trial only supports predefined message templates and
-verified recipients. Without Verify, this app sends its own random sign-in
-code, so the trial's generic `sms_2fa` template cannot replace that message:
-its code would not match the app's verification challenge. The trial
-sender shown in Console is not necessarily an owned number usable for custom
-messages. Do not upgrade or buy a number just to troubleshoot this setup.
-See [SMS trial restrictions](https://www.twilio.com/docs/usage/trials/try-out-sms).
-
-For failures, server logs record only the HTTP status and Twilio error code;
-phone numbers, credentials, codes, and provider message bodies are excluded.
-`572006` indicates unsupported trial content, `21606` a sender mismatch,
-`21608` an unverified recipient, `20003` authentication/permission failure,
-and `21610` an unsubscribed recipient. Customers receive a corresponding safe
-explanation and can use email. See the supported
-[Twilio Verify trial setup](https://www.twilio.com/docs/usage/trials/try-out-verify).
-Verify enables phone sign-in; it does not enable custom post-order rewards texts.
+Successful sends have a ten-second resend cooldown; failed sends can be retried
+immediately. Concurrent sends to the same email are blocked, with a limit of
+20 send attempts per IP per 15 minutes. Replayed codes cannot create a session.
 
 For email verification, create a Resend API key and configure a verified sender:
 
@@ -409,18 +360,32 @@ REWARDS_EMAIL_FROM=Boba Shop Rewards <rewards@your-verified-domain.example>
 ```
 
 See [Resend sending documentation](https://resend.com/docs/api-reference/emails/send-email).
-Email provides verification codes and an activity update after each rewards order
-for accounts with a verified email, including accounts signed in by phone after
-linking an email. Updates include the order number, points earned and redeemed,
-and remaining balance. SMS updates remain opt-in; Verify does not remove the
-trial's custom-message restrictions. Email and SMS delivery are independent.
-An unavailable provider reports an error instead of exposing a verification
-code. Customers can still check out without rewards. A failed reward text
-does not undo a successful order or point balance.
+The `onboarding@resend.dev` sender is for testing and can only email the address
+associated with the Resend account that owns the key. It cannot send codes or
+rewards updates to arbitrary teammates/customers. For other recipients, verify
+a domain you control in Resend and set `REWARDS_EMAIL_FROM` to an address on that
+domain in Render's Environment settings, then redeploy. A Gmail address or the
+Render application URL is not a verified sending domain.
+See [Resend testing sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+The sender must be either a bare address (`onboarding@resend.dev`) or a display
+name with angle brackets (`331 Boba Tea Rewards <onboarding@resend.dev>`).
+`331 Boba Tea Rewards onboarding@resend.dev` is invalid and produces HTTP 422.
+In Render, enter the value without `.env`-style surrounding quotes and choose
+Save and deploy after editing it.
+Email failures report safe categories: malformed sender, test-sender restriction, unverified
+domain, authentication, sending limits, permissions, or service outage. Logs
+contain only HTTP status and category, never raw provider messages or contacts.
+
+Email provides verification codes and an activity update after each rewards order,
+including the order number, points earned and redeemed, and remaining balance.
+Customers can still check out without rewards. An email failure does not undo
+a successful order or point balance. Existing accounts with a verified email
+retain their balances. Legacy contact columns remain in the database to preserve
+historical accounts; phone sign-in and text delivery are no longer supported.
 
 Run `npm start` for database mode. Startup adds `rewards_customer` and
 `rewards_activity` and `rewards_device`; no existing orders are backfilled. Points, discounts,
-order records, and inventory deductions share one transaction. Texts are
+order records, and inventory deductions share one transaction. Emails are
 requested only after the transaction commits.
 
 ### Verification
