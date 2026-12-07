@@ -3,13 +3,15 @@
     const message = document.getElementById('weather-status');
     const button = document.getElementById('weather-refresh');
     const content = document.getElementById('weather-content');
+    const source = document.getElementById('weather-source');
     async function loadWeather() {
         button.disabled = true;
         panel.setAttribute('aria-busy', 'true');
         message.textContent = 'Loading weather…';
         content.replaceChildren();
+        source.hidden = true;
         try {
-            const response = await fetch('/api/weather', { signal: AbortSignal.timeout(8000) });
+            const response = await fetch('/api/weather', { signal: AbortSignal.timeout(15000) });
             if (!response.ok) throw new Error('Weather unavailable');
             const weather = await response.json();
             const clock = new Intl.DateTimeFormat('en-US', { timeZone: weather.timezone, weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -29,6 +31,10 @@
                 list.append(item);
             });
             content.append(current, updated, heading, list);
+            const usesNws = weather.source === 'national-weather-service';
+            source.href = usesNws ? 'https://www.weather.gov/' : 'https://open-meteo.com/';
+            source.textContent = usesNws ? 'Weather data by the National Weather Service' : 'Weather data by Open-Meteo';
+            source.hidden = false;
             message.textContent = 'Weather loaded.';
         } catch {
             message.textContent = 'Weather unavailable. You can still order. Try again shortly.';

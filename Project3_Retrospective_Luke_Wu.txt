@@ -1,0 +1,62 @@
+To: Professor Paul Taele and Teaching Assistant Seohyun
+Subject: Squad 41 Project 3 Retrospective on Boba 41ife’s Ordering and Store Operations
+
+Dear Professor Taele and Teaching Assistant Seohyun,
+
+Project Summary
+
+Bubble tea shops need to take customized orders quickly while keeping the kitchen, inventory, and sales records up to date. Boba 41ife gives cashiers and kiosk customers separate screens for placing orders, sends those orders to a kitchen display, and gives managers tools to maintain the menu, track inventory, and review sales. The views share a PostgreSQL backend so that an order can update store records as part of the same workflow.
+
+Project Roles
+
+My main role was building staff tools and improving the order workflow. I brought the cashier page into the web app, built the initial kitchen display and its API, and added the manager X-report and menu management tools. Ali Durmusoglu built rewards, translation, weather, and the menu assistant, and contributed to kitchen and manager tools. Daniel Nguyen built the initial customer kiosk and added payment choices, printable receipts, and a popular combinations report. Declan Staunton built the portal, implemented Google sign-in, and added kiosk ingredient lists and seasonal items. Nikita Jackson improved the kiosk’s visuals and payment flow and added kitchen timing and a recently completed orders view.
+
+My estimated shares of the work I did jointly with teammates were:
+
+- Cashier and kiosk ordering and customization (45%)
+- Kitchen display and order status workflow (60%)
+- Manager menu and inventory tools (55%)
+- Accessibility and shared interface improvements (50%)
+- Mobile ordering and its integration with the customer experience (65%)
+
+Project Contributions
+
+Team member         | Contribution rating
+--------------------|--------------------
+Luke Wu             | equal
+Ali Durmusoglu      | equal
+Daniel Nguyen       | equal
+Declan Staunton     | equal
+Nikita Jackson      | equal
+
+Status Update: Completed Work
+
+I personally completed the following work.
+
+- Built the manager X-report and tested its daily sales totals against PostgreSQL.
+- Added a payroll view showing employee hours and compensation.
+- Wrote a script to import new drinks into the menu database.
+
+I also shared work with the rest of my team. I worked with Ali and Daniel on cashier and kiosk ordering by building the shared cart editor (about 45%). I built the initial kitchen board and order API, which Ali and Nikita expanded (about 60%). I built menu editing and section controls while Ali worked on inventory and recipes (about 55%). I worked with Daniel, Nikita, and Declan on accessibility by improving text scaling and keyboard focus (about 50%). I built the mobile ordering page using Daniel’s kiosk layout and Ali’s rewards features (about 65%).
+
+Status Update: Challenges and Roadblocks
+
+We ran into these challenges while building the ordering and staff tools.
+
+- Editing one of several identical drinks required splitting it onto a separate cart line (overcome).
+- The kitchen board could lose keyboard focus when orders refreshed (overcome in the cases I tested).
+- Adding recipe ingredients and quantities one at a time is still tedious (unresolved).
+
+If the project continued, I would make ingredients searchable and let managers copy an existing recipe. I would also test single-drink edits through checkout and check kitchen updates with keyboard and screen-reader users.
+
+Personal Retrospective
+
+I grew the most in UI implementation because I had worked with databases before and had never built an interface of this size. Working on the cart and kitchen display taught me to think about what happens to keyboard focus when the page changes. Our team was good at dividing work and trusting each other to finish it, but late arrivals at meetings and presentations cost us time. In my next project, I would confirm meeting times and send a short reminder with an agenda. That would give people time to flag conflicts and help us start with a clear plan.
+
+Peer Evaluation Retrospective
+
+The anonymous feedback helped me see that teammates sometimes had trouble telling what I had finished and what was still on our shared task list. I responded by posting clearer updates in the group chat and naming the remaining tasks. I found it hard to give critical feedback because I worried that a teammate might take it personally. I could have made that feedback easier to act on by giving a specific example and suggesting one change, and the team could have discussed common themes after each round. I now see peer evaluation as a chance to adjust how the team works while there is still time to make a difference.
+
+Sincerely,
+Luke Wu
+Squad 41

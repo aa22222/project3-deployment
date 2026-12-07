@@ -256,24 +256,22 @@ observation time. All displayed times use `America/Chicago`, including midnight
 and daylight-saving changes. Weather codes have readable descriptions; unknown
 codes display “Conditions unavailable.”
 
-`GET /api/weather` uses Open-Meteo's free noncommercial endpoint with fixed
-College Station coordinates. No account, API key, payment details, new `.env`
-variables, dependencies, or database changes are needed. There is no paid
-fallback. Attribution links to [Open-Meteo](https://open-meteo.com/); see its
-[API documentation](https://open-meteo.com/en/docs) and
-[free-use limits](https://open-meteo.com/en/terms).
+`GET /api/weather` tries [Open-Meteo](https://open-meteo.com/) first. If that
+request fails or returns unusable data, it uses the [National Weather Service
+API](https://www.weather.gov/documentation/services-web-api) for the College
+Station hourly forecast and the latest Easterwood Field observation. Both
+providers are free and keyless. The panel links to the provider supplying the
+displayed weather.
 
 Successful responses are cached for 15 minutes, and simultaneous refreshes
-share one provider request. Provider calls time out after six seconds; failures
-have a 30-second retry cooldown. Weather loads once per page and on manual
-refresh, without polling. Expired weather is not shown when a refresh fails.
-An unavailable message leaves ordering usable. The existing language selector
-translates the weather text without changing temperatures or the cart.
+share one refresh. Each provider has six seconds to respond. When both fail,
+the panel shows an unavailable message and the server waits 30 seconds before
+retrying. Weather loads once per page and on manual refresh. The existing
+language selector translates weather text and preserves temperatures and cart
+state.
 
-Run `npm test` for weather contract, caching, midnight selection, error handling,
-and kiosk/mobile visibility checks. Provider calls are stubbed in automated
-tests. For a manual check, expand the panel, switch English/Español, and refresh;
-then simulate an unavailable weather endpoint and confirm ordering still works.
+Run `npm test` for provider fallback, caching, midnight selection, and panel
+visibility checks using stubbed provider responses.
 
 ## Kiosk translation
 
