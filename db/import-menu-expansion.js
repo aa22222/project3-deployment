@@ -22,9 +22,12 @@ async function planImport(client) {
         if (!definitions.has(name)) throw new Error(`The database is missing the base ingredient "${name}".`);
         return definitions.get(name);
     });
-    const classics = new Set(catalog.classicMoves.map(key));
-    const moves = menu.filter(item => !item.deleted_at && classics.has(key(item.item_name)) &&
-        item.section_id === sectionIds.get(key(catalog.specialtySection)));
+    const destinations = new Map(catalog.items.map(item => [key(item.name), item.section]));
+    const requestedMoves = new Set(['Mango Matcha Smoothie', 'Taro Cherry Boba Milk Tea', 'Taro Thai Milk Tea',
+        'Autumn Pumpkin Soup', 'Pumpkin Pie', ...catalog.classicMoves].map(key));
+    const moves = menu.filter(item =>
+        item.section_id === sectionIds.get(key(catalog.specialtySection)) || requestedMoves.has(key(item.item_name)))
+        .map(item => ({ ...item, targetSection: destinations.get(key(item.item_name)) || catalog.classicSection }));
     const readyCount = items.filter(item => Object.entries(item.recipe).every(([name, quantity]) =>
         Number(inventoryByName.get(name.toLowerCase())?.quantity_in_stock ?? 0) >= quantity)).length;
 
@@ -45,19 +48,13 @@ async function applyImport(client, plan) {
         );
         plan.sectionIds.set(key(section.name), rows[0].section_id);
     }
-    if (plan.moves.length) {
-        await client.query('UPDATE menu_item SET section_id = $1 WHERE menu_item_id = ANY($2::int[])',
-            [plan.sectionIds.get(key(catalog.classicSection)), plan.moves.map(item => item.menu_item_id)]);
+    for (const item of plan.moves) {
+        await client.query('UPDATE menu_item SET section_id = $1 WHERE menu_item_id = $2',
+            [plan.sectionIds.get(key(item.targetSection)), item.menu_item_id]);
     }
-    if (plan.items.some(item => item.section === catalog.specialtySection)) {
-        await client.query(
-            'UPDATE menu_section SET description = $1 WHERE section_id = $2 AND description = $3',
-            [
-                catalog.sections.find(section => section.name === catalog.specialtySection).description,
-                plan.sectionIds.get(key(catalog.specialtySection)),
-                'House specialties and other featured drinks.'
-            ]
-        );
+    const specialtyId = plan.sectionIds.get(key(catalog.specialtySection));
+    if (specialtyId) {
+        await client.query('DELETE FROM menu_section WHERE section_id = $1', [specialtyId]);
     }
 
     const { rows: [inventoryMax] } = await client.query(
@@ -120,7 +117,7 @@ async function main() {
             itemsAdded: plan.items.length,
             itemsAvailable: plan.readyCount,
             itemsSoldOut: plan.items.length - plan.readyCount,
-            classicsMoved: plan.moves.map(item => item.item_name),
+            itemsMoved: plan.moves.map(item => ({ name: item.item_name, section: item.targetSection })),
             ingredientsAddedAtZero: plan.missingIngredients.map(item => item.name)
         }, null, 2));
     } catch (error) {

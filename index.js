@@ -15,6 +15,7 @@ const { standardToppings, toppingPrices, extraToppingRecipes } = require('./lib/
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 const menuImageAliases = {
+    'taro-ice-blended-slush': 'taro-smoothie',
     'taro-milk-drink': 'taro-milk',
     'passion-fruit-black-tea': 'passion-fruit-tea',
     'grapefruit-black-tea': 'grapefruit-tea',
@@ -118,7 +119,17 @@ async function renderOrderPage(req, res, view, pageTitle) {
         const categories = new Map(menu.menuSections.map(section => [section.section_id, { ...section, items: [] }]));
         for (const item of menuItems) categories.get(item.section_id).items.push(item);
         for (const category of categories.values()) {
-            category.items.sort((a, b) => Number(a.available === false) - Number(b.available === false));
+            if (pageTitle === 'Customer Kiosk' && category.name === 'Seasonal') {
+                const seasonalCardOrder = new Map([
+                    'Taro Cherry Boba Milk Tea',
+                    'Taro Thai Milk Tea',
+                    'Autumn Pumpkin Soup',
+                    'Pumpkin Pie'
+                ].map((name, index) => [name, index]));
+                category.items.sort((a, b) => seasonalCardOrder.get(a.item_name) - seasonalCardOrder.get(b.item_name));
+            } else {
+                category.items.sort((a, b) => Number(a.available === false) - Number(b.available === false));
+            }
         }
         res.render(view, {
             menuItems,

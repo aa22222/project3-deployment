@@ -65,6 +65,7 @@ const blended = 'Slushes / Smoothies / Ice-Blended';
 const specialty = 'Signature / Specialty Drinks';
 const coffeeSection = 'Coffee & Espresso';
 const snacks = 'Snacks & Bites';
+const seasonalSection = 'Seasonal';
 
 const sections = [
     [classics, 'Brewed black, green and oolong teas, plus traditional tea-shop favorites.', 4.95, [
@@ -263,8 +264,6 @@ const sections = [
         ['Mango Juice with Salted Cheese Foam', { 'Mango Puree': 0.15, ...cheeseFoam, Water: 0.12 }],
         ['Chocolate Cookie Taro Matcha Slush', { ...smoothie, ...taro, ...matcha, ...cookie, ...milkFoam }, 7.95, true],
         ['Chocolate Cookie Taro Slush', { ...smoothie, ...taro, ...cookie }, 7.50, true],
-        ['Taro Thai Milk Tea', { ...thaiMilkTea, ...taro }, 6.95, true],
-        ['Taro Cherry Boba Milk Tea', { ...milkTea, ...taro, 'Cherry Puree': 0.04, ...boba }, 7.50, true],
         ['Pineapple Honey Crystal Boba Lemonade', { ...lemon, ...honey, Water: 0.23, ...pineapple, ...crystalBoba }, 7.25, true],
         ['Grapefruit Honey Crystal Boba Lemonade', { ...lemon, ...honey, Water: 0.23, ...grapefruit, ...crystalBoba }, 7.25, true],
         ['Orange Honey Crystal Boba Lemonade', { ...lemon, ...honey, Water: 0.23, ...orange, ...crystalBoba }, 7.25, true],
@@ -275,6 +274,12 @@ const sections = [
         ['House Brown Sugar Matcha Boba Latte', { ...freshMilk, ...matcha, ...brownSugar, ...boba }],
         ['House Strawberry Mango Jasmine Tea with Popping Boba', { ...green, ...strawberry, ...mango, 'Popping Boba': 0.05 }],
         ['House Wintermelon Oolong with Honey and Grass Jelly', { ...oolong, ...wintermelon, ...honey, ...grassJelly }]
+    ]],
+    [seasonalSection, 'Seasonal drinks and treats.', 7.50, [
+        ['Taro Cherry Boba Milk Tea', { ...milkTea, ...taro, 'Cherry Puree': 0.04, ...boba }, 7.50, true],
+        ['Taro Thai Milk Tea', { ...thaiMilkTea, ...taro }, 6.95, true],
+        ['Autumn Pumpkin Soup', { 'Pumpkin Puree': 0.20, 'Vegetable Stock': 0.25 }, 6.50, true],
+        ['Pumpkin Pie', { 'Pumpkin Puree': 0.12, 'Pie Crust': 1 }, 5.50, true]
     ]],
     [coffeeSection, 'Espresso, milk coffee and tea-coffee blends.', 5.95, [
         ['Sweet Milk Coffee', { ...coffee, ...milk, 'Cane Syrup': 0.025 }],
@@ -294,10 +299,20 @@ const sections = [
     ]]
 ];
 
+const destinationForSpecialty = name => {
+    if (/slush|smoothie/i.test(name)) return blended;
+    if (/coffee/i.test(name)) return coffeeSection;
+    if (/latte|matcha/i.test(name) && !/milk tea/i.test(name)) return lattes;
+    if (/tea|milk/i.test(name)) return milkTeas;
+    return fruitTeas;
+};
+
 const items = sections.flatMap(([section, , defaultPrice, entries]) =>
-    entries.map(([name, ingredients, price = defaultPrice, seasonal = false]) => ({
-        name, section, price, seasonal, recipe: section === snacks ? ingredients : { ...drinkSupplies, ...ingredients }
-    })));
+    entries.map(([name, ingredients, price = defaultPrice, seasonal = false]) => {
+        const targetSection = section === specialty ? destinationForSpecialty(name) : section;
+        const food = targetSection === snacks || ['Autumn Pumpkin Soup', 'Pumpkin Pie'].includes(name);
+        return { name, section: targetSection, price, seasonal, recipe: food ? ingredients : { ...drinkSupplies, ...ingredients } };
+    }));
 
 // Only ingredients that may need a new inventory record are listed here.
 const newIngredients = {
@@ -308,9 +323,9 @@ const newIngredients = {
         'Cultured Milk Drink', 'Cane Syrup', 'Kumquat Syrup', 'Caramel Syrup', 'Salted Caramel Syrup',
         'Toffee Syrup', 'Rosehip Syrup', 'Coconut Cream', 'Condensed Milk', 'Ube Puree',
         'Taro Puree', 'Purple Sweet Potato Puree', 'Dragon Fruit Puree', 'Kiwi Puree', 'Honeydew Puree', 'Avocado Puree',
-        'Cherry Puree', 'Raspberry Puree'
+        'Cherry Puree', 'Raspberry Puree', 'Pumpkin Puree', 'Vegetable Stock'
     ],
-    kg: ['Cocoa Powder', 'Chocolate Cookie Crumbs', 'Shortcake Crumbs', 'Bubble Waffle Batter', 'Mint', 'Toasted Coconut', 'Chili Lime Seasoning'],
+    kg: ['Cocoa Powder', 'Chocolate Cookie Crumbs', 'Shortcake Crumbs', 'Bubble Waffle Batter', 'Mint', 'Toasted Coconut', 'Chili Lime Seasoning', 'Pie Crust'],
     toppings: [
         'Crystal Boba', 'Lychee Jelly', 'Aiyu Jelly', 'Coconut Jelly', 'Honey Jelly', 'Coffee Jelly',
         'Egg Pudding', 'Custard Foam', 'Milk Foam', 'Salted Cheese Foam', 'Tiramisu Cheese Foam',
@@ -320,7 +335,7 @@ const newIngredients = {
 
 module.exports = {
     items,
-    sections: sections.map(([name, description]) => ({ name, description })),
+    sections: sections.filter(([name]) => name !== specialty).map(([name, description]) => ({ name, description })),
     classicSection: classics,
     specialtySection: specialty,
     classicMoves: ['Classic Black Tea', 'Jasmine Green Tea', 'Wintermelon Tea'],
