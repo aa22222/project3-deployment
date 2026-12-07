@@ -48,6 +48,10 @@ test('all order routes expose the shared editor and safely serialize menu data',
         assert.ok(bootstrap);
         const data = JSON.parse(bootstrap[1]);
         assert.equal(data.mode, mode);
+        const heading = { cashier: 'Cashier', kiosk: 'Customer Kiosk', mobile: 'Mobile Ordering' }[mode];
+        assert.equal(page.match(/<main>\s*<h1 class="sr-only">([^<]+)<\/h1>/)?.[1], heading);
+        assert.match(page, /<nav aria-label="Skip links">\s*<a class="skip-link"/);
+        assert.match(page, /<form class="staff-session-control"[^>]*aria-label="Staff session"/);
         const prices = new Map(data.toppingPrices);
         for (const topping of [...toppings, 'Crystal Boba']) assert.equal(prices.get(topping), 99);
         assert.ok([...prices.keys()].every(name => !name.endsWith(' Foam')));
@@ -78,6 +82,8 @@ test('all order routes expose the shared editor and safely serialize menu data',
         } else {
             assert.match(page, /id="menu-search" type="search"/);
             assert.match(page, /id="menu-results"/);
+            assert.match(page, /role="banner"[\s\S]*?id="page-language"/);
+            assert.match(page, /class="assistant-widget" role="complementary" aria-label="Menu assistant"/);
             const pageBeforeDialogs = page.split('<dialog')[0];
             assert.match(pageBeforeDialogs, /id="page-language"/);
             assert.match(pageBeforeDialogs, /data-text-scale/);
