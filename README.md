@@ -352,29 +352,35 @@ Successful sends have a ten-second resend cooldown; failed sends can be retried
 immediately. Concurrent sends to the same email are blocked, with a limit of
 20 send attempts per IP per 15 minutes. Replayed codes cannot create a session.
 
-For email verification, create a Resend API key and configure a verified sender:
+For email verification and activity updates, configure Brevo:
 
 ```dotenv
-RESEND_API_KEY=your_resend_api_key
-REWARDS_EMAIL_FROM=Boba Shop Rewards <rewards@your-verified-domain.example>
+BREVO_API_KEY="your_brevo_api_key"
+REWARDS_EMAIL_FROM="Boba Shop Rewards <your-verified-sender@example.com>"
 ```
 
-See [Resend sending documentation](https://resend.com/docs/api-reference/emails/send-email).
-The `onboarding@resend.dev` sender is for testing and can only email the address
-associated with the Resend account that owns the key. It cannot send codes or
-rewards updates to arbitrary teammates/customers. For other recipients, verify
-a domain you control in Resend and set `REWARDS_EMAIL_FROM` to an address on that
-domain in Render's Environment settings, then redeploy. A Gmail address or the
-Render application URL is not a verified sending domain.
-See [Resend testing sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
-The sender must be either a bare address (`onboarding@resend.dev`) or a display
-name with angle brackets (`331 Boba Tea Rewards <onboarding@resend.dev>`).
-`331 Boba Tea Rewards onboarding@resend.dev` is invalid and produces HTTP 422.
-In Render, enter the value without `.env`-style surrounding quotes and choose
-Save and deploy after editing it.
-Email failures report safe categories: malformed sender, test-sender restriction, unverified
-domain, authentication, sending limits, permissions, or service outage. Logs
-contain only HTTP status and category, never raw provider messages or contacts.
+Verify the sender in Brevo under Settings > Senders, Domains, IPs > Senders.
+Create an API key with Transactional email: All; other permissions can stay None.
+Use an API key, not an SMTP password. Brevo may require account activation before
+transactional sending is enabled. Keep the Free plan without adding billing.
+Customers do not need Brevo accounts or prior recipient registration.
+For a sender whose domain is not authenticated, Brevo may replace its sending
+domain; check delivery logs and spam during demo testing.
+
+See [Brevo sending documentation](https://developers.brevo.com/reference/send-transac-email).
+Set both variables in Render's Environment settings and save/redeploy, or restart
+`npm start` after editing the local `.env`. Surrounding quotes are appropriate in
+`.env` files; Render values do not need them. The app tolerates extra sender
+quotes and normalizes a display name followed by an address.
+
+When `BREVO_API_KEY` is set, all rewards emails use Brevo. There is no automatic
+provider fallback after a failed send. Existing installations can still use
+`RESEND_API_KEY` when no Brevo key is configured. Resend's `onboarding@resend.dev`
+sender only delivers real emails to its account owner's address; other recipients
+require a verified sending domain. See [Resend testing restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+Email failures report safe configuration, authentication, permission, quota,
+and outage errors. Logs exclude raw provider messages, addresses, keys and codes.
 
 Email provides verification codes and an activity update after each rewards order,
 including the order number, points earned and redeemed, and remaining balance.
