@@ -13,12 +13,16 @@ export function parsePriceCents(price) {
 }
 
 const toppingCents = (names, prices) => names.reduce((sum, name) => sum + (prices?.get(name) ?? 0), 0);
-export const unitCents = line => line.basePriceCents + toppingCents(line.customizations, line.toppingPrices);
+const sizeCents = (names, prices) => names.reduce((sum, name) => sum + (prices?.get(name) ?? 0), 0);
+export const unitCents = line =>
+    line.basePriceCents + toppingCents(line.customizations, line.toppingPrices) + sizeCents(line.customizations, line.drinkSizePrices);
 export const getTotalCents = state => state.lines.reduce((total, line) => total + line.quantity * unitCents(line), 0);
 
-function normalize(values, { customizationOptions: allowed = [], levelOptions = [] }) {
+function normalize(values, { customizationOptions: allowed = [], levelOptions = [], sizeOptions = [] }) {
     if (!Array.isArray(values) || values.some(value => !allowed.includes(value)) ||
-        levelOptions.some(options => values.filter(value => options.includes(value)).length > 1)) return null;
+        levelOptions.some(options => values.filter(value => options.includes(value)).length > 1) ||
+        sizeOptions.filter(value => values.includes(value)).length > (sizeOptions.length ? 1 : 0) ||
+        (sizeOptions.length > 0 && sizeOptions.filter(value => values.includes(value)).length !== 1)) return null;
     return allowed.filter(option => values.includes(option));
 }
 

@@ -10,6 +10,7 @@ const { createWeatherRouter } = require('./lib/weather');
 const { createAssistantRouter } = require('./lib/assistant');
 const { registerStaffAuth } = require('./lib/staff-auth');
 const { standardToppings, toppingPrices, extraToppingRecipes } = require('./lib/menu-toppings');
+const { drinkSizes } = require('./lib/drink-sizes');
 
 // Create express app
 const app = express();
@@ -36,18 +37,24 @@ const drinkLevels = Object.fromEntries(['ice', 'sweetness'].map(name => [
 drinkLevels.ice.push('Hot');
 const levelOptions = Object.values(drinkLevels);
 const drinkLevelsFlat = levelOptions.flat();
+const drinkSizeValues = drinkSizes.map(size => size.value);
+function isCustomizableDrink(itemName) {
+    const name = String(itemName).toLowerCase();
+    if (/\bwaffles?\b/.test(name)) return false;
+    const isFood = /\b(mochi|soup|pastry|sandwich|salad|snack|waffle)\b|\b(pie|cake|cookie)(?:$| with )/.test(name);
+    const isDrink = /\b(tea|smoothie|slush|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milk|milkshake|drink|punch|refresher|oolong)\b/.test(name);
+    return isDrink && !isFood;
+}
 function getAvailableCustomizations(itemName, extraToppings = []) {
     const name = String(itemName).toLowerCase();
     if (/\bwaffles?\b/.test(name)) return [];
-    const isFood = /\b(mochi|soup|pastry|sandwich|salad|snack|waffle)\b|\b(pie|cake|cookie)(?:$| with )/.test(name);
-    const isDrink = /\b(tea|smoothie|slush|coffee|latte|espresso|juice|lemonade|soda|boba|frappe|milk|milkshake|drink|punch|refresher|oolong)\b/.test(name);
-    const isCustomizableDrink = isDrink && !isFood;
-    const toppings = new Set([...(isCustomizableDrink ? standardToppings : []), ...extraToppings]);
+    const customizableDrink = isCustomizableDrink(itemName);
+    const toppings = new Set([...(customizableDrink ? standardToppings : []), ...extraToppings]);
     const availableToppings = [...toppingPrices.keys()].filter(topping => toppings.has(topping));
     const levels = /\b(smoothie|slush)\b/.test(name)
         ? drinkLevelsFlat.filter(level => !drinkLevels.ice.includes(level))
         : drinkLevelsFlat;
-    return isCustomizableDrink ? [...availableToppings, ...levels] : availableToppings;
+    return customizableDrink ? [...availableToppings, ...levels, ...drinkSizeValues] : availableToppings;
 }
 const kitchenOrderStatuses = new Set(['New', 'Preparing', 'Ready', 'Cancelled', 'Done']);
 
@@ -137,10 +144,12 @@ async function renderOrderPage(req, res, view, pageTitle) {
             pageTitle,
             toppingPrices,
             drinkLevels,
+            drinkSizes,
             orderBootstrap: JSON.stringify({
                 mode: pageTitle === 'Cashier' ? 'cashier' : pageTitle === 'Customer Kiosk' ? 'kiosk' : 'mobile',
                 toppingPrices: [...toppingPrices],
                 drinkLevels,
+                drinkSizes: drinkSizes.map(({ value, priceCents }) => [value, priceCents]),
                 menuItems: menuItems.map(item => ({
                     menuItemId: Number(item.menu_item_id),
                     name: item.item_name,
@@ -497,14 +506,18 @@ app.post('/orders', async (req, res) => {
                 throw Object.assign(new Error('An item is no longer available. Remove it from your order and try again.'), { status: 400 });
             }
             const allowedCustomizations = new Set(getAvailableCustomizations(menuItem.item_name, menuItem.extra_toppings));
+            const selectedSizes = customizations.filter(value => drinkSizeValues.includes(value));
+            const hasDrinkSizes = isCustomizableDrink(menuItem.item_name);
             if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000 ||
                 customizations.some(value => !allowedCustomizations.has(value)) ||
                 new Set(customizations).size !== customizations.length ||
-                levelOptions.some(options => customizations.filter(value => options.includes(value)).length > 1)) {
+                levelOptions.some(options => customizations.filter(value => options.includes(value)).length > 1) ||
+                (hasDrinkSizes ? selectedSizes.length !== 1 : selectedSizes.length !== 0)) {
                 throw new Error('One or more order items are invalid. Refresh the page and try again.');
             }
             const toppingCents = customizations.reduce((sum, name) => sum + (toppingPrices.get(name) ?? 0), 0);
-            const unitPriceCents = Math.round(Number(menuItem.current_price) * 100) + toppingCents;
+            const sizeCents = drinkSizes.find(size => selectedSizes.includes(size.value))?.priceCents || 0;
+            const unitPriceCents = Math.round(Number(menuItem.current_price) * 100) + toppingCents + sizeCents;
             return { menuItemId, quantity, customizations, menuItem, unitPriceCents };
         });
 
@@ -543,6 +556,19 @@ app.post('/orders', async (req, res) => {
                 }
             }
             const ingredients = [...recipe.rows];
+            const selectedSize = drinkSizes.find(size => item.customizations.includes(size.value));
+            if (selectedSize) {
+                const cup = await client.query(
+                    'SELECT inventory_item_id FROM inventory_item WHERE item_name = $1 FOR SHARE',
+                    [selectedSize.inventoryItemName]
+                );
+                if (!cup.rows[0]) throw new Error(`The ${selectedSize.value} cup inventory is not configured.`);
+                ingredients.push({
+                    inventory_item_id: cup.rows[0].inventory_item_id,
+                    item_name: selectedSize.inventoryItemName,
+                    quantity_required: 1
+                });
+            }
             if (extraRecipe.size) {
                 const { rows } = await client.query(
                     'SELECT inventory_item_id, item_name FROM inventory_item WHERE item_name = ANY($1::text[])',
@@ -561,7 +587,7 @@ app.post('/orders', async (req, res) => {
                     [deduction, ingredient.inventory_item_id]
                 );
                 if (stock.rowCount !== 1) {
-                    throw new Error(`There is not enough inventory for ${item.menuItem.item_name}.`);
+                    throw new Error(`There is not enough inventory for ${ingredient.item_name || item.menuItem.item_name}.`);
                 }
             }
         }
@@ -574,7 +600,7 @@ app.post('/orders', async (req, res) => {
         return res.json({ orderId, subtotal: (subtotalCents / 100).toFixed(2), discount: (reward.discountCents / 100).toFixed(2), total: (reward.totalCents / 100).toFixed(2), paymentMethod, rewards: await rewards.orderResult(reward, orderId) });
     } catch (error) {
         if (client) await client.query('ROLLBACK').catch(() => {});
-        const clientError = /invalid|no inventory recipe|not enough inventory/i.test(error.message || '');
+        const clientError = /invalid|no inventory recipe|cup inventory|not enough inventory/i.test(error.message || '');
         console.error('Could not submit order:', error);
         return res.status(error.status || (clientError ? 400 : 500)).json({
             error: error.status || clientError ? error.message : 'Could not submit the order. Please try again.'
@@ -661,6 +687,7 @@ async function startServer() {
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-sections.sql'), 'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-item-deletion.sql'), 'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-topping-options.sql'), 'utf8'));
+    await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'drink-cup-inventory.sql'), 'utf8'));
     app.listen(port, () => {
         console.log(`Example app listening at http://localhost:${port}`);
     });

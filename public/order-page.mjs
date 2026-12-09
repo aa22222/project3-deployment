@@ -16,6 +16,9 @@ const bootstrap = JSON.parse(byId('order-bootstrap').textContent);
 const toppingPrices = new Map(bootstrap.toppingPrices);
 const drinkLevels = Object.entries(bootstrap.drinkLevels);
 const levelOptions = Object.values(bootstrap.drinkLevels);
+const drinkSizes = bootstrap.drinkSizes;
+const drinkSizePrices = new Map(drinkSizes);
+const drinkSizeOptions = drinkSizes.map(([value]) => value);
 const menuById = new Map(bootstrap.menuItems.map(item => [item.menuItemId, item]));
 const submitLabel = bootstrap.mode === 'cashier' ? 'Submit order' : 'Place order';
 const paymentMethod = byId('payment-method');
@@ -110,6 +113,12 @@ function openEditor(line, trigger) {
     subsetQuantity.max = line.quantity;
     byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
     const available = line.customizationOptions;
+    const sizeFieldset = byId('size-options');
+    sizeFieldset.hidden = sizeFieldset.disabled = !drinkSizeOptions.some(value => available.includes(value));
+    if (!sizeFieldset.disabled) {
+        const selectedSize = line.customizations.find(value => drinkSizeOptions.includes(value));
+        form.elements.size.value = selectedSize ?? drinkSizeOptions[0];
+    }
     for (const input of toppingInputs) {
         input.closest('label').hidden = input.disabled = !available.includes(input.value);
         input.checked = line.customizations.includes(input.value);
@@ -132,7 +141,8 @@ function openEditor(line, trigger) {
 
 function editorChoices() {
     const toppings = toppingInputs.filter(input => !input.disabled && input.checked).map(input => input.value);
-    return [...toppings, ...drinkLevels.map(([name]) => form.elements[name].value)]
+    const size = byId('size-options').disabled ? [] : [form.elements.size.value];
+    return [...toppings, ...drinkLevels.map(([name]) => form.elements[name].value), ...size]
         .filter(value => draft.customizationOptions.includes(value));
 }
 
@@ -213,7 +223,8 @@ for (const card of cards) {
         }
         openEditor({
             menuItemId: item.menuItemId, name: item.name, basePriceCents, quantity: 1,
-            customizations: [], customizationOptions: item.customizationOptions, toppingPrices, levelOptions
+            customizations: [], customizationOptions: item.customizationOptions, toppingPrices, levelOptions,
+            sizeOptions: drinkSizeOptions.filter(value => item.customizationOptions.includes(value)), drinkSizePrices
         }, card);
     });
 }

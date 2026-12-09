@@ -48,3 +48,19 @@ test('invalid edits are atomic and payload contains canonical values only', asyn
         paymentMethod: 'Card', items: [{ menuItemId: 1, quantity: 2, customizations: ['Boba', '50% ice', '0% sweetness'] }]
     });
 });
+
+test('drink sizes are required and the large size adds one dollar per drink', async () => {
+    const { createCart, addLine, unitCents, buildOrderPayload } = await model;
+    const sizedTea = {
+        ...tea,
+        sizeOptions: ['Regular (12 oz)', 'Large (16 oz)'],
+        drinkSizePrices: new Map([['Regular (12 oz)', 0], ['Large (16 oz)', 100]]),
+        customizationOptions: [...tea.customizationOptions, 'Regular (12 oz)', 'Large (16 oz)']
+    };
+    assert.equal(addLine(createCart(), sizedTea).error, 'options');
+    const regular = addLine(createCart(), { ...sizedTea, customizations: ['Regular (12 oz)'] });
+    const large = addLine(createCart(), { ...sizedTea, customizations: ['Large (16 oz)'] });
+    assert.equal(unitCents(regular.state.lines[0]), 499);
+    assert.equal(unitCents(large.state.lines[0]), 599);
+    assert.deepEqual(buildOrderPayload(large.state, 'Card').items[0].customizations, ['Large (16 oz)']);
+});

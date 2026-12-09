@@ -1,5 +1,5 @@
 -- Core POS tables. This file is safe to run on every application startup.
--- Existing shop data is preserved. Startup never inserts menu or inventory data.
+-- Existing menu and inventory data is preserved; required cup supplies are registered separately.
 
 CREATE TABLE IF NOT EXISTS menu_item (
     menu_item_id INTEGER PRIMARY KEY,

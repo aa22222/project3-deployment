@@ -188,6 +188,14 @@
             <% if (isMobile) { %><%- include('partials/accessibility-controls') %><% } %>
             <p id="editor-hint">Choose quantity and options for this item.</p>
             <p>Base price <span id="editor-price"></span></p>
+            <fieldset id="size-options">
+                <legend>Cup size</legend>
+                <div class="drink-level-options">
+                    <% for (const size of drinkSizes) { %>
+                    <label class="drink-option"><input type="radio" name="size" value="<%= size.value %>"<%= size.priceCents === 0 ? ' checked' : '' %>> <%= size.value %><%= size.priceCents ? ` (+$${(size.priceCents / 100).toFixed(2)})` : ' (included)' %></label>
+                    <% } %>
+                </div>
+            </fieldset>
             <fieldset id="edit-scope" hidden>
                 <legend>Drinks to edit</legend>
                 <label class="drink-option"><input type="radio" name="scope" value="all" checked> Edit all drinks on this line</label>

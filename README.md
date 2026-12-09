@@ -26,6 +26,8 @@ Create a `.env` file in the project root using the format below and make sure
 the PostgreSQL database is running. On startup, the app creates any missing
 POS tables from `db/schema.sql`. Menu, inventory, orders, and employees always
 come from PostgreSQL. Startup preserves existing data and never seeds products.
+An idempotent migration registers the 12 oz and 16 oz cup supplies at zero stock;
+set the actual quantities from the manager inventory screen.
 
 Then start the application:
 
@@ -38,6 +40,10 @@ Open the application at [http://localhost:3000](http://localhost:3000).
 At checkout, choose Cash, Credit or debit card, or Mobile pay. The selected
 method is saved with the order. Card and mobile payments are recorded as the
 selected method only; processing them requires connecting a payment provider.
+Drinks can be ordered Regular (12 oz) at the listed price or Large (16 oz) for
+$1.00 more. Each order deducts one matching cup from the manager's inventory.
+New cup inventory entries start at zero stock and can be updated in the manager
+inventory screen.
 After a cashier or kiosk order is submitted, use **Print receipt** to open the
 browser's print dialog. The receipt includes the order number, time, items,
 customizations, payment method, and total.

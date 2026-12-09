@@ -34,12 +34,15 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.match(html, /id="notice" role="status" aria-live="polite" aria-atomic="true"/);
     assert.match(html, /<h2 tabindex="-1" id="receipt-title">Boba Shop<\/h2>/);
     assert.match(html, /<dialog id="drink-editor"/);
+    assert.match(html, /<legend>Cup size<\/legend>[\s\S]*name="size" value="Regular \(12 oz\)" checked/);
     const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
     const levels = {
         ice: ['100% ice', '50% ice', '25% ice', '0% ice', 'Hot'],
         sweetness: ['125% sweetness', '100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
     };
-    const options = [...toppings, ...Object.values(levels).flat()];
+    const sizes = [['Regular (12 oz)', 0], ['Large (16 oz)', 100]];
+    const sizeOptions = sizes.map(([value]) => value);
+    const options = [...toppings, ...Object.values(levels).flat(), ...sizeOptions];
     assert.ok(html.includes(`data-customizations="${options.join('|')}"`));
     assert.match(html, /data-name="Mochi"[^>]+data-customizations=""/);
     assert.doesNotMatch(html, /window\.prompt\(/);
@@ -60,6 +63,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
         for (const topping of [...toppings, 'Crystal Boba']) assert.equal(prices.get(topping), 99);
         assert.ok([...prices.keys()].every(name => !name.endsWith(' Foam')));
         assert.deepEqual(data.drinkLevels, levels);
+        assert.deepEqual(data.drinkSizes, sizes);
         assert.deepEqual(data.menuItems[0].customizationOptions, options);
         assert.deepEqual(data.menuItems[1].customizationOptions, []);
         for (const name of toppings) assert.ok(page.includes(`name="topping" value="${name}" type="checkbox"`));
@@ -69,7 +73,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
             }
         }
         assert.equal(data.menuItems[2].name, '</script><script>bad()</script>');
-        assert.deepEqual(data.menuItems[3].customizationOptions, [...toppings, ...levels.sweetness]);
+        assert.deepEqual(data.menuItems[3].customizationOptions, [...toppings, ...levels.sweetness, ...sizeOptions]);
         assert.deepEqual(data.menuItems[4].customizationOptions, options);
         assert.deepEqual(data.menuItems[5].customizationOptions, []);
         assert.match(page, /<button class="drink"[^>]*data-name="Chocolate Cookie Slush"[^>]* disabled>/);
@@ -137,6 +141,9 @@ test('checkout charges each topping per drink and saves all selected options', a
             if (sql.includes('FROM menu_item_ingredient')) {
                 return { rowCount: 1, rows: [{ inventory_item_id: 4, quantity_required: '1' }] };
             }
+            if (sql.includes('WHERE item_name = $1')) {
+                return { rows: [{ inventory_item_id: values[0] === '12 oz Cups' ? 8 : 9 }] };
+            }
             if (sql.includes('SELECT inventory_item_id, item_name FROM inventory_item')) {
                 return { rows: [{ inventory_item_id: 5, item_name: 'Crystal Boba' }] };
             }
@@ -156,14 +163,25 @@ test('checkout charges each topping per drink and saves all selected options', a
             items: [{ menuItemId: 1, quantity: 2, customizations }]
         })
     });
-    for (const customizations of [['100% ice', '0% ice'], ['Hot', '0% ice'], ['100% sweetness', '25% sweetness'], ['Milk Foam']]) {
+    for (const customizations of [
+        ['100% ice', '0% ice'], ['Hot', '0% ice'], ['100% sweetness', '25% sweetness'], ['Milk Foam'],
+        ['Regular (12 oz)', 'Large (16 oz)'], []
+    ]) {
         assert.equal((await submitOrder(customizations)).status, 400);
     }
     assert.deepEqual(inserts, []);
 
-    const response = await submitOrder(['Crystal Boba', 'Boba', 'Hot', '0% sweetness']);
+    const response = await submitOrder(['Crystal Boba', 'Boba', 'Hot', '0% sweetness', 'Regular (12 oz)']);
     assert.equal(response.status, 200);
     assert.equal((await response.json()).subtotal, '12.96');
-    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Crystal Boba, Boba, Hot, 0% sweetness']]);
-    assert.deepEqual(deductions, [[2, 4], [0.1, 5]]);
+    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Crystal Boba, Boba, Hot, 0% sweetness, Regular (12 oz)']]);
+    assert.deepEqual(deductions, [[2, 4], [2, 8], [0.1, 5]]);
+
+    inserts.length = 0;
+    deductions.length = 0;
+    const largeResponse = await submitOrder(['Large (16 oz)']);
+    assert.equal(largeResponse.status, 200);
+    assert.equal((await largeResponse.json()).subtotal, '11.00');
+    assert.deepEqual(inserts, [[1, '11.00', 'Cash'], [1, 1, 1, 2, '5.50', 'Large (16 oz)']]);
+    assert.deepEqual(deductions, [[2, 4], [2, 9]]);
 });
