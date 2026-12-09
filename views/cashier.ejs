@@ -190,9 +190,12 @@
             <p>Base price <span id="editor-price"></span></p>
             <fieldset id="size-options">
                 <legend>Cup size</legend>
-                <div class="drink-level-options">
+                <div class="drink-size-options">
                     <% for (const size of drinkSizes) { %>
-                    <label class="drink-option"><input type="radio" name="size" value="<%= size.value %>"<%= size.priceCents === 0 ? ' checked' : '' %>> <%= size.value %><%= size.priceCents ? ` (+$${(size.priceCents / 100).toFixed(2)})` : ' (included)' %></label>
+                    <label class="drink-option">
+                        <input type="radio" name="size" value="<%= size.value %>"<%= size.priceCents === 0 ? ' checked' : '' %>>
+                        <span><%= size.value %><%= size.priceCents ? ` (+$${(size.priceCents / 100).toFixed(2)})` : ' (included)' %></span>
+                    </label>
                     <% } %>
                 </div>
             </fieldset>

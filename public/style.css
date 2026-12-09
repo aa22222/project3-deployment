@@ -431,6 +431,15 @@ aside {
   height: 20px;
   accent-color: var(--green-dark);
 }
+.drink-size-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
+  column-gap: 16px;
+}
+.drink-size-options input {
+  flex: none;
+  margin: 0;
+}
 .drink-level-options {
   display: flex;
   flex-wrap: wrap;

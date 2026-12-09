@@ -55,7 +55,7 @@ const fruitSlush = { Water: 0.16, Ice: 1, 'Cane Syrup': 0.03 };
 const smoothie = { ...milk, Ice: 1, 'Smoothie Base': 0.04 };
 const mojito = { 'Jasmine Green Tea': 0.25, 'Lime Juice': 0.025, Mint: 0.01, 'Cane Syrup': 0.025 };
 const waffle = { 'Bubble Waffle Batter': 0.12, Napkins: 1 };
-const drinkSupplies = { Cups: 1, 'Wide Straws': 1, 'Sealing Film': 1, Napkins: 1 };
+const drinkSupplies = { 'Wide Straws': 1, 'Sealing Film': 1, Napkins: 1 };
 
 const classics = 'Classic Teas';
 const milkTeas = 'Milk Teas / Classic Milk Teas';
