@@ -40,7 +40,8 @@ test('staff pages redirect to sign-in and staff APIs reject anonymous requests',
         return { rows: [] };
     });
     const base = await startServer(t);
-    for (const path of ['/cashier', '/manager', '/manager/menu', '/manager/payroll', '/manager/x-report']) {
+    const managerPages = ['/manager', '/manager/menu', '/manager/combinations', '/manager/payroll', '/manager/x-report'];
+    for (const path of ['/cashier', ...managerPages]) {
         const response = await fetch(`${base}${path}`, { redirect: 'manual' });
         assert.equal(response.status, 302, path);
         const destination = new URL(response.headers.get('location'), base);
@@ -57,7 +58,7 @@ test('staff pages redirect to sign-in and staff APIs reject anonymous requests',
     assert.match(await login.text(), /Google sign-in is not configured/);
 
     const cookie = staffCookie();
-    for (const path of ['/cashier', '/manager', '/manager/menu', '/manager/payroll', '/manager/x-report']) {
+    for (const path of managerPages) {
         const response = await fetch(`${base}${path}`, { headers: { Cookie: cookie } });
         assert.equal(response.status, 200, path);
         assert.match(await response.text(), /action="\/logout"/, path);

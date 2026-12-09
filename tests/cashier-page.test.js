@@ -9,7 +9,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
             { menu_item_id: 2, item_name: 'Mochi', current_price: '3.00', is_seasonal: false },
             { menu_item_id: 3, item_name: '</script><script>bad()</script>', current_price: '4.00' },
             { menu_item_id: 4, item_name: 'Chocolate Cookie Slush', current_price: '7.25', available: false },
-            { menu_item_id: 5, item_name: 'Wintermelon Tea', current_price: '5.25', extra_toppings: ['Milk Foam', 'Salted Cheese Foam'] },
+            { menu_item_id: 5, item_name: 'Wintermelon Tea', current_price: '5.25', extra_toppings: ['Milk Foam', 'Salted Cheese Foam', 'Vanilla Ice Cream'] },
             { menu_item_id: 6, item_name: 'Bubble Waffle', current_price: '6.50', extra_toppings: ['Boba'] }]
             .map(item => ({ ...item, section_id: 8, section_name: 'Shop favorites', display_order: 1 }))
     }));
@@ -35,7 +35,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
     assert.match(html, /<h2 tabindex="-1" id="receipt-title">Boba Shop<\/h2>/);
     assert.match(html, /<dialog id="drink-editor"/);
     assert.match(html, /<legend>Cup size<\/legend>[\s\S]*name="size" value="Regular \(12 oz\)" checked/);
-    const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly'];
+    const toppings = ['Boba', 'Lychee Jelly', 'Mango Popping Boba', 'Pudding', 'Grass Jelly', 'Coconut Jelly', 'Vanilla Ice Cream'];
     const levels = {
         ice: ['100% ice', '50% ice', '25% ice', '0% ice', 'Hot'],
         sweetness: ['125% sweetness', '100% sweetness', '50% sweetness', '25% sweetness', '0% sweetness']
@@ -58,7 +58,7 @@ test('all order routes expose the shared editor and safely serialize menu data',
         const heading = { cashier: 'Cashier', kiosk: 'Customer Kiosk', mobile: 'Mobile Ordering' }[mode];
         assert.equal(page.match(/<main>\s*<h1 class="sr-only">([^<]+)<\/h1>/)?.[1], heading);
         assert.match(page, /<nav aria-label="Skip links">\s*<a class="skip-link"/);
-        assert.match(page, /<form class="staff-session-control"[^>]*aria-label="Staff session"/);
+        assert.doesNotMatch(page, /action="\/logout"/);
         const prices = new Map(data.toppingPrices);
         for (const topping of [...toppings, 'Crystal Boba']) assert.equal(prices.get(topping), 99);
         assert.ok([...prices.keys()].every(name => !name.endsWith(' Foam')));
@@ -145,7 +145,11 @@ test('checkout charges each topping per drink and saves all selected options', a
                 return { rows: [{ inventory_item_id: values[0] === '12 oz Cups' ? 8 : 9 }] };
             }
             if (sql.includes('SELECT inventory_item_id, item_name FROM inventory_item')) {
-                return { rows: [{ inventory_item_id: 5, item_name: 'Crystal Boba' }] };
+                assert.deepEqual(values, [['Crystal Boba', 'Vanilla Ice Cream']]);
+                return { rows: [
+                    { inventory_item_id: 5, item_name: 'Crystal Boba' },
+                    { inventory_item_id: 6, item_name: 'Vanilla Ice Cream' }
+                ] };
             }
             if (sql.startsWith('UPDATE inventory_item')) deductions.push(values);
             return { rowCount: 1 };
@@ -171,11 +175,11 @@ test('checkout charges each topping per drink and saves all selected options', a
     }
     assert.deepEqual(inserts, []);
 
-    const response = await submitOrder(['Crystal Boba', 'Boba', 'Hot', '0% sweetness', 'Regular (12 oz)']);
+    const response = await submitOrder(['Crystal Boba', 'Boba', 'Vanilla Ice Cream', 'Hot', '0% sweetness', 'Regular (12 oz)']);
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).subtotal, '12.96');
-    assert.deepEqual(inserts, [[1, '12.96', 'Cash'], [1, 1, 1, 2, '6.48', 'Crystal Boba, Boba, Hot, 0% sweetness, Regular (12 oz)']]);
-    assert.deepEqual(deductions, [[2, 4], [2, 8], [0.1, 5]]);
+    assert.equal((await response.json()).subtotal, '14.94');
+    assert.deepEqual(inserts, [[1, '14.94', 'Cash'], [1, 1, 1, 2, '7.47', 'Crystal Boba, Boba, Vanilla Ice Cream, Hot, 0% sweetness, Regular (12 oz)']]);
+    assert.deepEqual(deductions, [[2, 4], [2, 8], [0.1, 5], [0.14, 6]]);
 
     inserts.length = 0;
     deductions.length = 0;

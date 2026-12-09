@@ -187,8 +187,8 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 Set these variables in the local git-ignored `.env` and in the deployment
 platform's environment settings, then restart/redeploy. The app verifies the
 Google ID token and exact email allowlist server-side, uses a signed,
-HTTP-only eight-hour session cookie, and provides a **Sign out** control on
-staff pages. If OAuth is not configured, staff pages stay protected and the
+HTTP-only eight-hour session cookie, and provides a **Sign out** control in the
+manager portal. If OAuth is not configured, staff pages stay protected and the
 sign-in page explains that setup is incomplete.
 
 ## Cashier item popup (issue #31)

@@ -1797,11 +1797,6 @@ aside {
   font: inherit;
   cursor: pointer;
 }
-.order-page > .staff-session-control {
-  padding: 8px clamp(18px, 3vw, 48px);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
 .staff-login {
   display: grid;
   gap: 16px;
