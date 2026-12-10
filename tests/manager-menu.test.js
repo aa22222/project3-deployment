@@ -16,7 +16,7 @@ test('manager menu renders and validates persisted edits', async t => {
     t.mock.method(pool, 'query', async (sql, values) => {
         queries.push({ sql, values });
         if (failure) throw failure;
-        if (sql.includes('FROM inventory_item')) {
+        if (sql.startsWith('SELECT inventory_item_id, item_name, unit FROM inventory_item')) {
             return { rows: [{ inventory_item_id: 5, item_name: 'Tea leaves', unit: 'oz' }] };
         }
         if (sql.startsWith('UPDATE menu_item SET deleted_at')) {

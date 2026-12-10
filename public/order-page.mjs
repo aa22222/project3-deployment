@@ -112,15 +112,18 @@ function openEditor(line, trigger) {
     subsetQuantity.value = 1;
     subsetQuantity.max = line.quantity;
     byId('edit-scope').hidden = !line.lineId || line.quantity < 2;
+    const currentStock = menuById.get(line.menuItemId);
     const available = line.customizationOptions;
     const sizeFieldset = byId('size-options');
     sizeFieldset.hidden = sizeFieldset.disabled = !drinkSizeOptions.some(value => available.includes(value));
     if (!sizeFieldset.disabled) {
         const selectedSize = line.customizations.find(value => drinkSizeOptions.includes(value));
-        form.elements.size.value = selectedSize ?? drinkSizeOptions[0];
+        for (const input of form.querySelectorAll('[name="size"]')) input.disabled = Boolean(currentStock?.availableSizes && !currentStock.availableSizes.includes(input.value));
+        form.elements.size.value = currentStock?.availableSizes?.includes(selectedSize) ? selectedSize : currentStock?.availableSizes?.[0] ?? selectedSize ?? drinkSizeOptions[0];
     }
     for (const input of toppingInputs) {
-        input.closest('label').hidden = input.disabled = !available.includes(input.value);
+        input.closest('label').hidden = !available.includes(input.value);
+        input.disabled = !available.includes(input.value) || Boolean(currentStock?.unavailableToppings?.includes(input.value));
         input.checked = line.customizations.includes(input.value);
     }
     toppingOptions.hidden = toppingInputs.every(input => input.disabled);
@@ -147,6 +150,9 @@ function editorChoices() {
 }
 
 function updateEditor() {
+    const stock = menuById.get(draft.menuItemId);
+    for (const input of form.querySelectorAll('[name="size"]')) input.disabled = Boolean(stock?.availableSizes && !stock.availableSizes.includes(input.value));
+    for (const input of toppingInputs) input.disabled = !draft.customizationOptions.includes(input.value) || Boolean(stock?.unavailableToppings?.includes(input.value));
     const subset = form.elements.scope.value === 'some';
     byId('whole-quantity').hidden = subset;
     byId('subset-quantity').hidden = !subset;
@@ -159,7 +165,10 @@ function updateEditor() {
     byId('subset-count-increase').disabled = subsetQuantity.value >= subsetQuantity.max;
     byId('quantity-hint').textContent = '';
     byId('item-total').textContent = money(unitCents({ ...draft, customizations: editorChoices() }) * quantity.value);
-    editorError.textContent = '';
+    const sizeUnavailable = stock?.availableSizes && drinkSizeOptions.some(value => draft.customizationOptions.includes(value)) && !stock.availableSizes.includes(form.elements.size.value);
+    const toppingUnavailable = toppingInputs.some(input => input.checked && input.disabled);
+    byId('save-drink').disabled = stock?.available === false || sizeUnavailable || toppingUnavailable;
+    editorError.textContent = byId('save-drink').disabled ? 'This size or topping is out of stock. Choose another option.' : '';
 }
 
 for (const [id, quantity, delta] of [
@@ -186,7 +195,7 @@ editor.addEventListener('cancel', event => {
 });
 form.addEventListener('submit', event => {
     event.preventDefault();
-    if (!draft || placingOrder || checkoutAttempt) return;
+    if (!draft || placingOrder || checkoutAttempt || byId('save-drink').disabled) return;
     const quantity = activeQuantity();
     const changes = { quantity: quantity.value, customizations: editorChoices() };
     const addingItem = !draft.lineId;
@@ -420,3 +429,39 @@ document.getElementById('new-order')?.addEventListener('click', () => {
 });
 
 renderCart();
+
+// Refresh other tabs/devices without resetting carts, search, or customization dialogs.
+let refreshingStock = false;
+async function refreshStock() {
+    if (refreshingStock || document.hidden) return;
+    refreshingStock = true;
+    try {
+        const response = await fetch('/api/stock', { cache: 'no-store' });
+        if (!response.ok) return;
+        for (const item of await response.json()) {
+            const menuItem = menuById.get(item.menuItemId);
+            if (menuItem) Object.assign(menuItem, item);
+            const card = cards.find(card => Number(card.dataset.id) === item.menuItemId);
+            if (!card) continue;
+            card.disabled = !item.available;
+            let status = card.querySelector('.drink-stock-status');
+            if (!item.available && !status) {
+                status = document.createElement('span'); status.className = 'drink-stock-status';
+                status.textContent = 'Sold out'; card.append(status);
+            }
+            if (item.available) status?.remove();
+            if (item.available && !card.querySelector('.drink-add-icon')) {
+                const icon = document.createElement('span');
+                icon.className = 'drink-add-icon'; icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = '+'; card.append(icon);
+            }
+            card.querySelector('.drink-add-icon')?.toggleAttribute('hidden', !item.available);
+            if (draft?.menuItemId === item.menuItemId && editor.open) updateEditor();
+        }
+    } catch { /* Checkout still validates stock if a refresh fails. */ }
+    finally { refreshingStock = false; }
+}
+window.addEventListener('order-completed', refreshStock);
+window.addEventListener('focus', refreshStock);
+document.addEventListener('visibilitychange', refreshStock);
+setInterval(refreshStock, 5000);

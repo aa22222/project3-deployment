@@ -9,8 +9,9 @@ const { createTranslationRouter } = require('./lib/translation');
 const { createWeatherRouter } = require('./lib/weather');
 const { createAssistantRouter } = require('./lib/assistant');
 const { registerStaffAuth } = require('./lib/staff-auth');
-const { standardToppings, toppingPrices, extraToppingRecipes } = require('./lib/menu-toppings');
+const { standardToppings, toppingPrices } = require('./lib/menu-toppings');
 const { drinkSizes } = require('./lib/drink-sizes');
+const { stockPlan, stockAvailability } = require('./lib/inventory');
 
 // Create express app
 const app = express();
@@ -89,13 +90,16 @@ registerXReport(app, pool);
 async function loadMenu() {
     const { rows } = await pool.query(
         'SELECT s.section_id, s.name AS section_name, s.description AS section_description, s.display_order, ' +
-        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal, i.extra_toppings, recipe.ingredients, recipe.available ' +
+        'i.menu_item_id, i.item_name, i.current_price, i.is_seasonal, i.extra_toppings, recipe.ingredients, recipe.available, recipe.stock_recipe, ' +
+        '(SELECT json_agg(inv) FROM inventory_item inv) AS stock_inventory ' +
         'FROM menu_section s LEFT JOIN menu_item i ON i.section_id = s.section_id AND i.deleted_at IS NULL ' +
         'LEFT JOIN LATERAL (SELECT array_agg(inv.item_name ORDER BY inv.item_name) FILTER (WHERE inv.item_type <> \'supply\') AS ingredients, ' +
-        'COALESCE(bool_and(inv.quantity_in_stock >= r.quantity_required), false) AS available ' +
+        'COALESCE(bool_and(inv.quantity_in_stock >= r.quantity_required), false) AS available, ' +
+        "json_agg(json_build_object('inventory_item_id', inv.inventory_item_id, 'item_name', inv.item_name, 'item_type', inv.item_type, 'quantity_required', r.quantity_required)) AS stock_recipe " +
         'FROM menu_item_ingredient r JOIN inventory_item inv USING (inventory_item_id) WHERE r.menu_item_id = i.menu_item_id) recipe ON true ' +
         'ORDER BY i.item_name, s.section_id'
     );
+    const inventory = new Map((rows[0]?.stock_inventory || []).map(item => [item.item_name, item]));
     const sections = new Map();
     const menuItems = [];
     for (const row of rows) {
@@ -108,6 +112,7 @@ async function loadMenu() {
             is_seasonal,
             extra_toppings,
             available,
+            ...(row.stock_inventory ? stockAvailability(row.stock_recipe || [], inventory, getAvailableCustomizations(item_name, extra_toppings)) : {}),
             ingredients: Array.isArray(row.ingredients) ? row.ingredients : [],
             section_id
         });
@@ -154,6 +159,8 @@ async function renderOrderPage(req, res, view, pageTitle) {
                     menuItemId: Number(item.menu_item_id),
                     name: item.item_name,
                     basePrice: String(item.current_price),
+                    availableSizes: item.availableSizes,
+                    unavailableToppings: item.unavailableToppings,
                     customizationOptions: item.customizations
                 }))
             }).replace(/</g, '\\u003c'),
@@ -170,13 +177,25 @@ app.get('/manager', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
         const inventory = (await pool.query(
-            'SELECT inventory_item_id, item_name, item_type, quantity_in_stock, unit, reorder_level FROM inventory_item ORDER BY item_name'
+            'SELECT inventory_item_id, item_name, item_type, quantity_in_stock, stock_version, unit, reorder_level FROM inventory_item ORDER BY item_name'
         )).rows;
         res.render('manager', { inventory, error: '' });
     } catch (error) {
         console.error('Could not load inventory:', error);
         res.status(500).render('manager', { inventory: [], error: 'Could not load inventory. Please refresh to try again.' });
     }
+});
+app.get('/api/inventory', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json((await pool.query('SELECT inventory_item_id, quantity_in_stock, stock_version, reorder_level FROM inventory_item ORDER BY inventory_item_id')).rows); }
+    catch { res.status(500).json({ error: 'Could not refresh inventory.' }); }
+});
+app.get('/api/stock', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const { menuItems } = await loadMenu();
+        res.json(menuItems.map(item => ({ menuItemId: Number(item.menu_item_id), available: item.available, availableSizes: item.availableSizes, unavailableToppings: item.unavailableToppings })));
+    } catch { res.status(500).json({ error: 'Could not refresh menu availability.' }); }
 });
 app.get('/manager/combinations', async (req, res) => {
     try {
@@ -427,16 +446,18 @@ app.get('/manager/payroll', async (req, res) => {
 app.patch('/api/inventory/:id', async (req, res) => {
     const id = Number(req.params.id);
     const quantity = req.body?.quantity;
+    const version = req.body?.version;
     if (!Number.isSafeInteger(id) || id < 1 || typeof quantity !== 'number' ||
-        !Number.isFinite(quantity) || quantity < 0 || quantity > 9999999999.99 || !/^\d+(\.\d{1,2})?$/.test(String(quantity))) {
-        return res.status(400).json({ error: 'Enter a valid quantity from 0 to 9999999999.99 with at most two decimal places.' });
+        !Number.isFinite(quantity) || quantity < 0 || quantity > 9999999999.99 || !/^\d+(\.\d{1,6})?$/.test(String(quantity))) {
+        return res.status(400).json({ error: 'Enter a valid quantity from 0 to 9999999999.99 with at most six decimal places.' });
     }
+    if (!/^[0-9]+$/.test(String(version))) return res.status(409).json({ error: 'Refresh inventory before saving stock.' });
     try {
         const item = (await pool.query(
-            'UPDATE inventory_item SET quantity_in_stock = $1 WHERE inventory_item_id = $2 RETURNING inventory_item_id, quantity_in_stock, reorder_level',
-            [quantity, id]
+            'UPDATE inventory_item SET quantity_in_stock = $1, stock_version = stock_version + 1 WHERE inventory_item_id = $2 AND stock_version = $3 RETURNING inventory_item_id, quantity_in_stock, stock_version, reorder_level',
+            [quantity, id, version]
         )).rows[0];
-        if (!item) return res.status(404).json({ error: 'Inventory item not found. Refresh the page.' });
+        if (!item) return res.status(409).json({ error: 'Stock changed since this page loaded. Refresh inventory before saving.' });
         res.json(item);
     } catch (error) {
         console.error('Could not update inventory:', error);
@@ -534,6 +555,8 @@ app.post('/orders', async (req, res) => {
             [orderId, (reward.totalCents / 100).toFixed(2), paymentMethod]
         );
 
+        const inventory = new Map((await client.query('SELECT inventory_item_id, item_name, item_type, quantity_in_stock FROM inventory_item')).rows.map(row => [row.item_name, row]));
+        const usage = new Map();
         for (const item of items) {
             await client.query(
                 'INSERT INTO order_item(order_item_id, order_id, menu_item_id, quantity, unit_price, customizations) ' +
@@ -542,57 +565,26 @@ app.post('/orders', async (req, res) => {
             );
 
             const recipe = await client.query(
-                'SELECT inventory_item_id, quantity_required FROM menu_item_ingredient WHERE menu_item_id = $1',
+                'SELECT r.inventory_item_id, r.quantity_required, i.item_name, i.item_type FROM menu_item_ingredient r JOIN inventory_item i USING (inventory_item_id) WHERE r.menu_item_id = $1',
                 [item.menuItemId]
             );
             if (recipe.rowCount === 0) {
                 throw new Error(`${item.menuItem.item_name} has no inventory recipe configured.`);
             }
-            const extraRecipe = new Map();
-            for (const name of item.customizations) {
-                if (!Object.hasOwn(extraToppingRecipes, name)) continue;
-                for (const [ingredient, quantity] of Object.entries(extraToppingRecipes[name])) {
-                    extraRecipe.set(ingredient, (extraRecipe.get(ingredient) ?? 0) + quantity);
-                }
-            }
-            const ingredients = [...recipe.rows];
-            const selectedSize = drinkSizes.find(size => item.customizations.includes(size.value));
-            if (selectedSize) {
-                const cup = await client.query(
-                    'SELECT inventory_item_id FROM inventory_item WHERE item_name = $1 FOR SHARE',
-                    [selectedSize.inventoryItemName]
-                );
-                if (!cup.rows[0]) throw new Error(`The ${selectedSize.value} cup inventory is not configured.`);
-                ingredients.push({
-                    inventory_item_id: cup.rows[0].inventory_item_id,
-                    item_name: selectedSize.inventoryItemName,
-                    quantity_required: 1
-                });
-            }
-            if (extraRecipe.size) {
-                const { rows } = await client.query(
-                    'SELECT inventory_item_id, item_name FROM inventory_item WHERE item_name = ANY($1::text[])',
-                    [[...extraRecipe.keys()]]
-                );
-                if (rows.length !== extraRecipe.size) throw new Error('A selected topping has no inventory recipe configured.');
-                ingredients.push(...rows.map(row => ({
-                    inventory_item_id: row.inventory_item_id, quantity_required: extraRecipe.get(row.item_name)
-                })));
-            }
-            for (const ingredient of ingredients) {
-                const deduction = Number(ingredient.quantity_required) * item.quantity;
-                const stock = await client.query(
-                    'UPDATE inventory_item SET quantity_in_stock = quantity_in_stock - $1 ' +
-                    'WHERE inventory_item_id = $2 AND quantity_in_stock >= $1',
-                    [deduction, ingredient.inventory_item_id]
-                );
-                if (stock.rowCount !== 1) {
-                    throw new Error(`There is not enough inventory for ${ingredient.item_name || item.menuItem.item_name}.`);
-                }
+            for (const ingredient of stockPlan(recipe.rows, inventory, item.customizations, item.quantity)) {
+                const previous = usage.get(ingredient.id);
+                usage.set(ingredient.id, { ...ingredient, quantity: Number(((previous?.quantity || 0) + ingredient.quantity).toFixed(6)) });
             }
         }
+        for (const ingredient of [...usage.values()].sort((a, b) => a.id - b.id)) {
+            const stock = await client.query(
+                'UPDATE inventory_item SET quantity_in_stock = quantity_in_stock - $1, stock_version = stock_version + 1 ' +
+                'WHERE inventory_item_id = $2 AND quantity_in_stock >= $1', [ingredient.quantity, ingredient.id]
+            );
+            if (stock.rowCount !== 1) throw new Error(`There is not enough inventory for ${ingredient.name}.`);
+            await client.query('INSERT INTO order_inventory_usage (order_id, inventory_item_id, quantity) VALUES ($1, $2, $3)', [orderId, ingredient.id, ingredient.quantity]);
+        }
 
-        
         await rewards.completeOrder(reward, orderId, client);
         await client.query('COMMIT');
         client.release();
@@ -600,7 +592,7 @@ app.post('/orders', async (req, res) => {
         return res.json({ orderId, subtotal: (subtotalCents / 100).toFixed(2), discount: (reward.discountCents / 100).toFixed(2), total: (reward.totalCents / 100).toFixed(2), paymentMethod, rewards: await rewards.orderResult(reward, orderId) });
     } catch (error) {
         if (client) await client.query('ROLLBACK').catch(() => {});
-        const clientError = /invalid|no inventory recipe|cup inventory|not enough inventory/i.test(error.message || '');
+        const clientError = /invalid|no inventory recipe|inventory is not configured|not enough inventory/i.test(error.message || '');
         console.error('Could not submit order:', error);
         return res.status(error.status || (clientError ? 400 : 500)).json({
             error: error.status || clientError ? error.message : 'Could not submit the order. Please try again.'
@@ -665,20 +657,33 @@ app.patch('/api/kitchen/orders/:orderId/status', async (req, res) => {
     if (!Number.isSafeInteger(orderId) || orderId < 1 || !kitchenOrderStatuses.has(status)) {
         return res.status(400).json({ error: 'Choose a valid order status.' });
     }
+    let client;
     try {
-        const existingOrder = await pool.query('SELECT 1 FROM customer_order WHERE order_id = $1', [orderId]);
-        if (existingOrder.rowCount === 0) return res.status(404).json({ error: 'Order not found.' });
-        const updated = await pool.query(
+        client = await pool.connect();
+        await client.query('BEGIN');
+        const order = await client.query('SELECT order_id FROM customer_order WHERE order_id = $1 FOR UPDATE', [orderId]);
+        if (!order.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Order not found.' }); }
+        const previous = (await client.query('SELECT status FROM kitchen_order_status WHERE order_id = $1', [orderId])).rows[0]?.status;
+        if (previous === 'Cancelled' && status !== 'Cancelled') {
+            await client.query('ROLLBACK'); return res.status(409).json({ error: 'Cancelled orders cannot be reopened. Create a new order.' });
+        }
+        if (status === 'Cancelled') {
+            const restored = await client.query('UPDATE order_inventory_usage SET restored = TRUE WHERE order_id = $1 AND restored = FALSE RETURNING inventory_item_id, quantity', [orderId]);
+            for (const row of restored.rows.sort((a, b) => Number(a.inventory_item_id) - Number(b.inventory_item_id))) {
+                await client.query('UPDATE inventory_item SET quantity_in_stock = quantity_in_stock + $1, stock_version = stock_version + 1 WHERE inventory_item_id = $2', [row.quantity, row.inventory_item_id]);
+            }
+        }
+        const updated = await client.query(
             'INSERT INTO kitchen_order_status(order_id, status, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP) ' +
-            'ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP ' +
-            'RETURNING updated_at',
-            [orderId, status]
+            'ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, updated_at = CURRENT_TIMESTAMP RETURNING updated_at', [orderId, status]
         );
+        await client.query('COMMIT');
         return res.json({ orderId, status, statusUpdatedAt: updated.rows[0].updated_at });
     } catch (error) {
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error('Could not update kitchen order:', error);
         return res.status(500).json({ error: 'Could not update the order.' });
-    }
+    } finally { client?.release(); }
 });
 
 async function startServer() {

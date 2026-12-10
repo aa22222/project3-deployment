@@ -44,13 +44,13 @@
                     const isLow = quantity <= reorderLevel;
                     const statusText = quantity <= 0 ? 'Out of stock' : (isLow ? 'At reorder point' : 'In stock');
                 %>
-                <form class="inventory-row" data-id="<%= item.inventory_item_id %>" data-reorder-level="<%= reorderLevel %>" data-saved-quantity="<%= quantity %>" novalidate>
+                <form class="inventory-row" data-id="<%= item.inventory_item_id %>" data-reorder-level="<%= reorderLevel %>" data-saved-quantity="<%= quantity %>" data-stock-version="<%= item.stock_version || 0 %>" novalidate>
                     <div class="inventory-item-info">
                         <label for="stock-<%= item.inventory_item_id %>"><%= item.item_name %></label>
                         <span class="inventory-item-meta"><%= item.item_type || 'Inventory item' %></span>
                     </div>
                     <div class="inventory-stock-control">
-                        <input id="stock-<%= item.inventory_item_id %>" aria-label="<%= item.item_name %> total stock, <%= item.unit || 'units' %>" type="number" min="0" max="9999999999.99" step="0.01" value="<%= item.quantity_in_stock %>" required>
+                        <input id="stock-<%= item.inventory_item_id %>" aria-label="<%= item.item_name %> total stock, <%= item.unit || 'units' %>" type="number" min="0" max="9999999999.99" step="0.000001" value="<%= item.quantity_in_stock %>" required>
                         <span><%= item.unit || 'units' %></span>
                     </div>
                     <span class="inventory-status" data-stock-status><%= statusText %></span>
@@ -62,68 +62,6 @@
             </div>
         </section>
     </main>
-    <script>
-        const rows = [...document.querySelectorAll('.inventory-row')];
-        const lowStockCount = document.getElementById('low-stock-count');
-        const updateLowStockCount = () => {
-            lowStockCount.textContent = rows.filter(row => Number(row.dataset.savedQuantity) <= Number(row.dataset.reorderLevel)).length;
-        };
-        document.getElementById('inventory-search').addEventListener('input', event => {
-            const search = event.target.value.trim().toLowerCase();
-            rows.forEach(row => row.hidden = !row.querySelector('label').textContent.toLowerCase().includes(search));
-            if (rows.length) document.getElementById('inventory-message').textContent = rows.some(row => !row.hidden) ? '' : 'No matching inventory items.';
-        });
-        rows.forEach(row => {
-            const button = row.querySelector('button'), input = row.querySelector('input');
-            const feedback = row.querySelector('.inventory-feedback'), error = row.querySelector('.inventory-error');
-            const name = row.querySelector('label').textContent;
-            function clearFeedback() {
-                error.textContent = feedback.textContent = '';
-                input.removeAttribute('aria-invalid');
-                input.removeAttribute('aria-describedby');
-            }
-            function invalidQuantity() {
-                error.textContent = `Enter a total for ${name} from 0 to 9999999999.99 with at most two decimal places.`;
-                input.setAttribute('aria-invalid', 'true');
-                input.setAttribute('aria-describedby', error.id);
-                if (row.contains(document.activeElement)) input.focus();
-            }
-            input.addEventListener('input', clearFeedback);
-            row.addEventListener('submit', async event => {
-                event.preventDefault();
-                if (input.readOnly) return;
-                clearFeedback();
-                if (!input.validity.valid) return invalidQuantity();
-                const quantity = input.valueAsNumber;
-                button.setAttribute('aria-disabled', 'true');
-                input.readOnly = true;
-                feedback.textContent = `Saving ${name} stock…`;
-                try {
-                    const response = await fetch(`/api/inventory/${row.dataset.id}`, {
-                        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ quantity })
-                    });
-                    if (response.status === 400) {
-                        feedback.textContent = '';
-                        invalidQuantity();
-                        return;
-                    }
-                    if (!response.ok) throw new Error('Inventory save failed');
-                    const result = await response.json();
-                    input.value = row.dataset.savedQuantity = result.quantity_in_stock;
-                    const saved = Number(result.quantity_in_stock), isLow = saved <= Number(row.dataset.reorderLevel);
-                    row.querySelector('[data-stock-status]').textContent = saved <= 0 ? 'Out of stock' : (isLow ? 'At reorder point' : 'In stock');
-                    updateLowStockCount();
-                    feedback.textContent = `Saved ${name} stock.`;
-                } catch {
-                    feedback.textContent = '';
-                    error.textContent = `Could not save ${name} stock. Check the total and try again.`;
-                } finally {
-                    button.removeAttribute('aria-disabled');
-                    input.readOnly = false;
-                }
-            });
-        });
-    </script>
+    <script src="/manager-inventory.js"></script>
 </body>
 </html>

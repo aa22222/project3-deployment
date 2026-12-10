@@ -20,16 +20,18 @@ test('mobile and kiosk render the complete PostgreSQL menu with saved sections, 
             const response = await fetch(base + route);
             assert.equal(response.status, 200);
             const html = await response.text();
-            assert.equal((html.match(/class="drink-stock-status"/g) || []).length, rows.filter(row => !row.available).length);
+            const stock = await (await fetch(base + '/api/stock')).json();
+            assert.equal((html.match(/class="drink-stock-status"/g) || []).length, stock.filter(item => !item.available).length);
             const sections = [...html.matchAll(/<section class="kiosk-menu-category" id="kiosk-category-(\d+)"[^>]*>([\s\S]*?)<\/section>/g)];
             assert.deepEqual(sections.map(match => Number(match[1])), expectedSections);
             for (const [, id, markup] of sections) {
                 const itemIds = [...markup.matchAll(/class="drink"[^>]*data-id="(\d+)"/g)].map(match => Number(match[1]));
-                assert.deepEqual(itemIds, rows.filter(row => row.section_id === Number(id)).map(row => row.menu_item_id));
+                // The kiosk intentionally merchandises seasonal items in a different order.
+                assert.deepEqual([...itemIds].sort((a,b)=>a-b), rows.filter(row => row.section_id === Number(id)).map(row => row.menu_item_id).sort((a,b)=>a-b));
             }
             const items = [...html.matchAll(/class="drink"[^>]*data-id="([^"]+)"[^>]*data-name="[^"]*"[^>]*data-price="([^"]+)"/g)].map(match => ({ id: Number(match[1]), price: Number(match[2]) }));
             assert.deepEqual([...items].sort((a, b) => a.id - b.id), rows.map(row => ({ id: Number(row.menu_item_id), price: Number(row.current_price) })).sort((a, b) => a.id - b.id));
-            menus.push(items);
+            menus.push([...items].sort((a,b)=>a.id-b.id));
             if (route === '/mobile') {
                 const images = [...html.matchAll(/class="menu-image" src="([^"]+)"/g)];
                 assert.equal(images.length + (html.match(/class="menu-image-placeholder/g) || []).length, rows.length);

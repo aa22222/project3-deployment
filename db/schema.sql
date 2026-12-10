@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS inventory_item (
     inventory_item_id INTEGER PRIMARY KEY,
     item_name VARCHAR NOT NULL UNIQUE,
     item_type VARCHAR NOT NULL CHECK (item_type IN ('ingredient', 'topping', 'supply')),
-    quantity_in_stock NUMERIC(12, 2) NOT NULL CHECK (quantity_in_stock >= 0),
+    quantity_in_stock NUMERIC(16, 6) NOT NULL CHECK (quantity_in_stock >= 0),
     unit VARCHAR NOT NULL,
     reorder_level NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (reorder_level >= 0)
 );
@@ -97,3 +97,16 @@ ALTER TABLE kitchen_order_status
 ALTER TABLE kitchen_order_status
     ADD CONSTRAINT kitchen_order_status_status_check
     CHECK (status IN ('New', 'Preparing', 'Ready', 'Cancelled', 'Done'));
+
+-- Retain small recipe deductions and detect stock edits based on stale pages.
+ALTER TABLE inventory_item ALTER COLUMN quantity_in_stock TYPE NUMERIC(16, 6);
+ALTER TABLE inventory_item ADD COLUMN IF NOT EXISTS stock_version BIGINT NOT NULL DEFAULT 0;
+
+-- Actual deductions, independent of later recipe edits; restored at most once on cancellation.
+CREATE TABLE IF NOT EXISTS order_inventory_usage (
+    order_id BIGINT NOT NULL REFERENCES customer_order(order_id) ON DELETE CASCADE,
+    inventory_item_id INTEGER NOT NULL REFERENCES inventory_item(inventory_item_id),
+    quantity NUMERIC(16, 6) NOT NULL CHECK (quantity > 0),
+    restored BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (order_id, inventory_item_id)
+);

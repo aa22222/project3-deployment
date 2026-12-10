@@ -44,6 +44,24 @@ selected method only; processing them requires connecting a payment provider.
 Drinks can be ordered Regular (12 oz) at the listed price or Large (16 oz) for
 $1.00 more. Checkout deducts one matching cup per drink from the manager's inventory.
 Water is served in a 12 oz cup.
+Recipes represent regular 12 oz servings. Large drinks use 4/3 of the base
+ingredient quantities; supplies stay per item and optional toppings use fixed
+portions. A size-selected cup replaces any cup stored in the recipe, so each
+drink uses exactly one cup. Every topping add-on deducts its recipe ingredients.
+Inventory keeps six decimal places to preserve small deductions.
+
+Manager inventory and ordering availability refresh every five seconds and on
+returning to the tab. Inventory refresh preserves search and unsaved edits;
+manual Refresh discards unsaved stock edits. A save based on an outdated stock
+version is rejected so it cannot undo deductions from another order.
+Sizes and toppings without sufficient stock cannot be selected for checkout.
+
+Cancelling an order restores its recorded deductions exactly once and prevents
+reopening that order. This applies to orders created after the inventory usage
+ledger is installed; older orders have no reliable historical usage to restore.
+Cancelled prepared drinks should only be returned to inventory when their
+supplies are actually reusable; do not use cancellation to record discarded drinks.
+
 After a cashier or kiosk order is submitted, use **Print receipt** to open the
 browser's print dialog. The receipt includes the order number, time, items,
 customizations, payment method, and total.

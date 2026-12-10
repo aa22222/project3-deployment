@@ -137,18 +137,18 @@ test('checkout charges each topping per drink and saves all selected options', a
                 return { rows: [{ menu_item_id: 1, item_name: 'Jasmine Tea', current_price: '4.50', extra_toppings: ['Crystal Boba', 'Milk Foam'] }] };
             }
             if (sql.includes('MAX(order_id)')) return { rows: [{ order_id: 1, order_item_id: 1 }] };
-            if (sql.startsWith('INSERT')) inserts.push(values);
+            if (/^INSERT INTO (customer_order|order_item)\(/.test(sql)) inserts.push(values);
             if (sql.includes('FROM menu_item_ingredient')) {
-                return { rowCount: 1, rows: [{ inventory_item_id: 4, quantity_required: '1' }] };
+                return { rowCount: 1, rows: [{ inventory_item_id: 4, item_name: 'Tea leaves', item_type: 'ingredient', quantity_required: '1' }] };
             }
-            if (sql.includes('WHERE item_name = $1')) {
-                return { rows: [{ inventory_item_id: values[0] === '12 oz Cups' ? 8 : 9 }] };
-            }
-            if (sql.includes('SELECT inventory_item_id, item_name FROM inventory_item')) {
-                assert.deepEqual(values, [['Crystal Boba', 'Vanilla Ice Cream']]);
+            if (sql.startsWith('SELECT inventory_item_id, item_name, item_type, quantity_in_stock FROM inventory_item')) {
                 return { rows: [
-                    { inventory_item_id: 5, item_name: 'Crystal Boba' },
-                    { inventory_item_id: 6, item_name: 'Vanilla Ice Cream' }
+                    { inventory_item_id: 4, item_name: 'Tea leaves', item_type: 'ingredient', quantity_in_stock: 100 },
+                    { inventory_item_id: 5, item_name: 'Crystal Boba', quantity_in_stock: 100 },
+                    { inventory_item_id: 6, item_name: 'Vanilla Ice Cream', quantity_in_stock: 100 },
+                    { inventory_item_id: 7, item_name: 'Tapioca Pearls', quantity_in_stock: 100 },
+                    { inventory_item_id: 8, item_name: '12 oz Cups', item_type: 'supply', quantity_in_stock: 100 },
+                    { inventory_item_id: 9, item_name: '16 oz Cups', item_type: 'supply', quantity_in_stock: 100 }
                 ] };
             }
             if (sql.startsWith('UPDATE inventory_item')) deductions.push(values);
@@ -179,7 +179,7 @@ test('checkout charges each topping per drink and saves all selected options', a
     assert.equal(response.status, 200);
     assert.equal((await response.json()).subtotal, '14.94');
     assert.deepEqual(inserts, [[1, '14.94', 'Cash'], [1, 1, 1, 2, '7.47', 'Crystal Boba, Boba, Vanilla Ice Cream, Hot, 0% sweetness, Regular (12 oz)']]);
-    assert.deepEqual(deductions, [[2, 4], [2, 8], [0.1, 5], [0.14, 6]]);
+    assert.deepEqual(deductions, [[2, 4], [0.1, 5], [0.14, 6], [0.1, 7], [2, 8]]);
 
     inserts.length = 0;
     deductions.length = 0;
@@ -187,5 +187,5 @@ test('checkout charges each topping per drink and saves all selected options', a
     assert.equal(largeResponse.status, 200);
     assert.equal((await largeResponse.json()).subtotal, '11.00');
     assert.deepEqual(inserts, [[1, '11.00', 'Cash'], [1, 1, 1, 2, '5.50', 'Large (16 oz)']]);
-    assert.deepEqual(deductions, [[2, 4], [2, 9]]);
+    assert.deepEqual(deductions, [[2.666667, 4], [2, 9]]);
 });
