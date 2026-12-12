@@ -43,6 +43,24 @@ test('availability includes cups, size scaling and optional topping stock', () =
     assert.equal(stockAvailability(recipe, stock, choices).available,false);
 });
 
+test('ice levels scale the recipe or standard portion in kilograms', () => {
+    const ice = { inventory_item_id: 99, item_name: 'Ice', item_type: 'ingredient', quantity_in_stock: 0 };
+    const stock = new Map([...inventory, ['Ice', ice]]);
+    const iceRecipe = [...recipe, { ...ice, quantity_required: 0.18 }];
+    const iceUsed = (ingredients, choices, quantity = 1) =>
+        stockPlan(ingredients, stock, choices, quantity).find(row => row.name === 'Ice')?.quantity ?? 0;
+
+    assert.equal(iceUsed(recipe, ['Regular (12 oz)', '100% ice']), 0.1);
+    assert.equal(iceUsed(recipe, ['Regular (12 oz)', '50% ice'], 2), 0.1);
+    assert.equal(iceUsed(recipe, ['Large (16 oz)', '25% ice'], 3), 0.1);
+    assert.equal(iceUsed(iceRecipe, ['Large (16 oz)', '25% ice']), 0.06);
+    assert.equal(iceUsed(iceRecipe, ['Regular (12 oz)', '0% ice']), 0);
+    assert.equal(iceUsed(iceRecipe, ['Regular (12 oz)', 'Hot']), 0);
+    assert.equal(iceUsed(iceRecipe, ['Regular (12 oz)']), 0.18);
+    assert.equal(stockAvailability(iceRecipe, stock, ['Regular (12 oz)', '0% ice']).available, true);
+    assert.equal(stockAvailability(iceRecipe, stock, ['Regular (12 oz)']).available, false);
+});
+
 test('stock editing requires a matching version and supports six decimal places', async t => {
     let quantity = '10.000000', version = 2;
     t.mock.method(pool, 'query', async (sql, values) => {

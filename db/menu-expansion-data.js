@@ -51,8 +51,8 @@ const aloe = { 'Aloe Vera': 0.04 };
 const iceCream = { 'Vanilla Ice Cream': 0.07 };
 const lemonade = { ...lemon, Water: 0.26, 'Cane Syrup': 0.025 };
 const sparklingLemonade = { ...lemon, 'Sparkling Water': 0.26, 'Cane Syrup': 0.025 };
-const fruitSlush = { Water: 0.16, Ice: 1, 'Cane Syrup': 0.03 };
-const smoothie = { ...milk, Ice: 1, 'Smoothie Base': 0.04 };
+const fruitSlush = { Water: 0.16, Ice: 0.1, 'Cane Syrup': 0.03 };
+const smoothie = { ...milk, Ice: 0.1, 'Smoothie Base': 0.04 };
 const mojito = { 'Jasmine Green Tea': 0.25, 'Lime Juice': 0.025, Mint: 0.01, 'Cane Syrup': 0.025 };
 const waffle = { 'Bubble Waffle Batter': 0.12, Napkins: 1 };
 const drinkSupplies = { 'Wide Straws': 1, 'Sealing Film': 1, Napkins: 1 };
@@ -325,7 +325,7 @@ const newIngredients = {
         'Taro Puree', 'Purple Sweet Potato Puree', 'Dragon Fruit Puree', 'Kiwi Puree', 'Honeydew Puree', 'Avocado Puree',
         'Cherry Puree', 'Raspberry Puree', 'Pumpkin Puree', 'Vegetable Stock'
     ],
-    kg: ['Cocoa Powder', 'Chocolate Cookie Crumbs', 'Shortcake Crumbs', 'Bubble Waffle Batter', 'Mint', 'Toasted Coconut', 'Chili Lime Seasoning', 'Pie Crust'],
+    kg: ['Ice', 'Cocoa Powder', 'Chocolate Cookie Crumbs', 'Shortcake Crumbs', 'Bubble Waffle Batter', 'Mint', 'Toasted Coconut', 'Chili Lime Seasoning', 'Pie Crust'],
     toppings: [
         'Crystal Boba', 'Lychee Jelly', 'Aiyu Jelly', 'Coconut Jelly', 'Honey Jelly', 'Coffee Jelly',
         'Egg Pudding', 'Custard Foam', 'Milk Foam', 'Salted Cheese Foam', 'Tiramisu Cheese Foam',

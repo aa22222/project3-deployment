@@ -11,7 +11,7 @@ const { createAssistantRouter } = require('./lib/assistant');
 const { registerStaffAuth } = require('./lib/staff-auth');
 const { standardToppings, toppingPrices } = require('./lib/menu-toppings');
 const { drinkSizes } = require('./lib/drink-sizes');
-const { stockPlan, stockAvailability } = require('./lib/inventory');
+const { iceLevels, stockPlan, stockAvailability } = require('./lib/inventory');
 
 // Create express app
 const app = express();
@@ -31,11 +31,7 @@ function getMenuImage(itemName) {
         .find(file => fs.existsSync(path.join(__dirname, 'public', 'images', 'menu', file)));
     return filename ? `/images/menu/${filename}` : null;
 }
-const drinkLevels = Object.fromEntries(['ice', 'sweetness'].map(name => [
-    name, (name === 'sweetness' ? [125, 100, 50, 25, 0] : [100, 50, 25, 0])
-        .map(percent => `${percent}% ${name}`)
-]));
-drinkLevels.ice.push('Hot');
+const drinkLevels = { ice: iceLevels, sweetness: [125, 100, 50, 25, 0].map(percent => `${percent}% sweetness`) };
 const levelOptions = Object.values(drinkLevels);
 const drinkLevelsFlat = levelOptions.flat();
 const drinkSizeValues = drinkSizes.map(size => size.value);
@@ -693,6 +689,7 @@ async function startServer() {
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-item-deletion.sql'), 'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'menu-topping-options.sql'), 'utf8'));
     await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'drink-cup-inventory.sql'), 'utf8'));
+    await pool.query(fs.readFileSync(path.join(__dirname, 'db', 'ice-inventory.sql'), 'utf8'));
     app.listen(port, () => {
         console.log(`Example app listening at http://localhost:${port}`);
     });

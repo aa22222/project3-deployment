@@ -148,7 +148,8 @@ test('checkout charges each topping per drink and saves all selected options', a
                     { inventory_item_id: 6, item_name: 'Vanilla Ice Cream', quantity_in_stock: 100 },
                     { inventory_item_id: 7, item_name: 'Tapioca Pearls', quantity_in_stock: 100 },
                     { inventory_item_id: 8, item_name: '12 oz Cups', item_type: 'supply', quantity_in_stock: 100 },
-                    { inventory_item_id: 9, item_name: '16 oz Cups', item_type: 'supply', quantity_in_stock: 100 }
+                    { inventory_item_id: 9, item_name: '16 oz Cups', item_type: 'supply', quantity_in_stock: 100 },
+                    { inventory_item_id: 10, item_name: 'Ice', item_type: 'ingredient', quantity_in_stock: 100 }
                 ] };
             }
             if (sql.startsWith('UPDATE inventory_item')) deductions.push(values);
@@ -183,9 +184,9 @@ test('checkout charges each topping per drink and saves all selected options', a
 
     inserts.length = 0;
     deductions.length = 0;
-    const largeResponse = await submitOrder(['Large (16 oz)']);
+    const largeResponse = await submitOrder(['50% ice', 'Large (16 oz)']);
     assert.equal(largeResponse.status, 200);
     assert.equal((await largeResponse.json()).subtotal, '11.00');
-    assert.deepEqual(inserts, [[1, '11.00', 'Cash'], [1, 1, 1, 2, '5.50', 'Large (16 oz)']]);
-    assert.deepEqual(deductions, [[2.666667, 4], [2, 9]]);
+    assert.deepEqual(inserts, [[1, '11.00', 'Cash'], [1, 1, 1, 2, '5.50', '50% ice, Large (16 oz)']]);
+    assert.deepEqual(deductions, [[2.666667, 4], [2, 9], [0.133334, 10]]);
 });
